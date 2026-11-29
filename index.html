@@ -18,6 +18,7 @@
             }
         };
 
+        const CEO_GITHUB_PHOTO_URL = "https://raw.githubusercontent.com/realtorgi/SEA/main/Gi.jpg";
         const FALLBACK_CEO_AVATAR = "https://placehold.co/200x200/1e293b/ffffff?text=Director+Gi+Nam";
         const FALLBACK_LEO_AVATAR = "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=200";
 
@@ -86,9 +87,49 @@
             transform: translateY(-4px) scale(1.04);
             box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.85), 0 12px 24px -6px rgba(99, 102, 241, 0.5);
         }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-6px); }
+            75% { transform: translateX(6px); }
+        }
+        .animate-shake {
+            animation: shake 0.28s ease-in-out;
+        }
     </style>
 </head>
 <body class="bg-slate-100 dark:bg-[#0B111E] text-slate-800 dark:text-slate-200 flex flex-col h-screen overflow-hidden transition-colors duration-200">
+    <!-- 전체 화면 진입 잠금 게이트 (비밀번호: 1234) -->
+    <div id="portal-lock-screen" class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/95 backdrop-blur-md">
+        <div id="portal-lock-card" class="w-full max-w-sm bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-700/80 rounded-3xl p-7 shadow-2xl text-center space-y-5">
+            <div class="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-lg tracking-tighter mx-auto shadow-lg shadow-indigo-600/30">
+                SEA
+            </div>
+            <div class="space-y-1">
+                <h2 class="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">Seattle English Academy</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">통합 경영 포털 접근을 위해 비밀번호를 입력하세요.</p>
+            </div>
+            <div class="space-y-3">
+                <input
+                    type="password"
+                    id="portal-lock-input"
+                    maxlength="12"
+                    inputmode="numeric"
+                    placeholder="••••"
+                    autofocus
+                    onkeydown="if(event.key==='Enter') unlockPortalScreen()"
+                    class="w-full bg-slate-100 dark:bg-slate-900/90 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:outline-none py-3.5 px-4 rounded-2xl text-center text-lg font-extrabold tracking-[0.35em]"
+                >
+                <p id="portal-lock-error" class="hidden text-xs font-bold text-rose-500">비밀번호가 올바르지 않습니다.</p>
+                <button
+                    onclick="unlockPortalScreen()"
+                    class="w-full py-3.5 bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-extrabold text-xs rounded-2xl shadow-md shadow-indigo-600/25 transition"
+                >
+                    포털 입장하기
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- 상단 헤더 -->
     <header class="bg-white dark:bg-[#131B2E] border-b border-slate-200 dark:border-slate-800/90 shadow-sm z-20 flex justify-between items-center px-3 sm:px-6 h-14 transition-colors duration-200">
         <div onclick="goHome()" class="flex items-center space-x-2.5 cursor-pointer group shrink-0">
@@ -142,7 +183,7 @@
 
             <div onclick="triggerCeoPhotoUpload()" title="원장님 사진 변경" class="flex items-center space-x-2 pl-2 border-l border-slate-200 dark:border-slate-800 cursor-pointer group shrink-0">
                 <div class="w-8 h-8 rounded-full overflow-hidden bg-slate-700 border border-indigo-400/50 shrink-0">
-                    <img id="ceo-header-img" src="https://placehold.co/200x200/1e293b/ffffff?text=Director+Gi+Nam" class="w-full h-full object-cover object-top" alt="지남 원장님" onerror="handleCeoImgError(this)">
+                    <img id="ceo-header-img" src="https://raw.githubusercontent.com/realtorgi/SEA/main/Gi.jpg" class="w-full h-full object-cover object-top" alt="지남 원장님" onerror="handleCeoImgError(this)">
                 </div>
                 <div class="hidden xl:block text-left leading-tight">
                     <span id="header-ceo-name" class="block text-xs font-bold text-slate-900 dark:text-white">지남 원장님</span>
@@ -165,7 +206,7 @@
             <div class="w-full max-w-[260px] flex flex-col items-center text-center mb-6 relative z-10">
                 <div class="bg-white dark:bg-[#1A243B] rounded-2xl p-5 shadow-lg border border-slate-200 dark:border-indigo-500/30 w-full hover:border-indigo-400 transition duration-200">
                     <div onclick="triggerCeoPhotoUpload()" title="원장님 사진 변경" class="relative w-20 h-20 rounded-full mx-auto overflow-hidden border-2 border-indigo-400/70 shadow-md mb-3 bg-slate-800 cursor-pointer group">
-                        <img id="ceo-main-img" src="https://placehold.co/200x200/1e293b/ffffff?text=Director+Gi+Nam" class="w-full h-full object-cover object-top" alt="지남 원장님" onerror="handleCeoImgError(this)">
+                        <img id="ceo-main-img" src="https://raw.githubusercontent.com/realtorgi/SEA/main/Gi.jpg" class="w-full h-full object-cover object-top" alt="지남 원장님" onerror="handleCeoImgError(this)">
                         <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
                             <span class="text-[10px] text-white font-bold">사진 변경</span>
                         </div>
@@ -207,7 +248,7 @@
                 <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">🔐 원장님 보안 인증</h3>
                 <button onclick="closeAuthModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-xl">&times;</button>
             </div>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">학생 노출 보호를 위해 원장님 비밀번호를 입력해주세요. (기본값: 0000)</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">학생 노출 보호를 위해 원장님 비밀번호를 입력해주세요. (기본값: 1234)</p>
             <input type="password" id="auth-password-input" placeholder="비밀번호 입력" class="w-full bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 p-3 rounded-xl text-sm text-center font-bold tracking-widest mb-3" onkeydown="if(event.key==='Enter') verifyAuthPassword()">
             <div class="flex space-x-2">
                 <button onclick="closeAuthModal()" class="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-semibold">취소</button>
@@ -339,7 +380,33 @@
     </div>
 
     <script>
-        const DEFAULT_CEO_FILE = "https://placehold.co/200x200/1e293b/ffffff?text=Director+Gi+Nam";
+        const DEFAULT_CEO_FILE = CEO_GITHUB_PHOTO_URL;
+        const PORTAL_ACCESS_PIN = "1234";
+        let isPortalUnlocked = false;
+
+        function unlockPortalScreen() {
+            const input = document.getElementById('portal-lock-input');
+            const errEl = document.getElementById('portal-lock-error');
+            const cardEl = document.getElementById('portal-lock-card');
+            if (!input) return;
+
+            if (input.value.trim() === PORTAL_ACCESS_PIN) {
+                isPortalUnlocked = true;
+                const lockScreen = document.getElementById('portal-lock-screen');
+                if (lockScreen) lockScreen.classList.add('hidden');
+                if (errEl) errEl.classList.add('hidden');
+                playSecretaryBriefing(false);
+            } else {
+                if (errEl) errEl.classList.remove('hidden');
+                if (cardEl) {
+                    cardEl.classList.remove('animate-shake');
+                    void cardEl.offsetWidth;
+                    cardEl.classList.add('animate-shake');
+                }
+                input.value = '';
+                input.focus();
+            }
+        }
 
         const defaultDepartments = [
             {
@@ -630,6 +697,7 @@
         }
 
         function playSecretaryBriefing(force = false) {
+            if (!isPortalUnlocked) return;
             if (!force && hasAutoSpokenOnEntry) return;
             hasAutoSpokenOnEntry = true;
             stopVoiceSpeech();
@@ -656,7 +724,9 @@
         }
 
         function getStoredCeoPassword() {
-            return localStorage.getItem('sea_ceo_password') || '0000';
+            const saved = localStorage.getItem('sea_ceo_password');
+            if (!saved || saved === '0000') return '1234';
+            return saved;
         }
 
         function openAuthModal() {
@@ -1507,9 +1577,8 @@
             syncIframeThemeState();
             renderAll();
 
-            document.addEventListener('click', () => {
-                playSecretaryBriefing(false);
-            }, { once: true });
+            const lockInput = document.getElementById('portal-lock-input');
+            if (lockInput) lockInput.focus();
         });
     </script>
 </body>
