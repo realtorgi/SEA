@@ -407,7 +407,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { initializeFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // 외부 호스팅(GitHub Pages 등)에 고정으로 넣으실 경우 아래 null 대신 { apiKey: "...", ... } 객체를 직접 입력하셔도 됩니다.
         const HARDCODED_FIREBASE_CONFIG = {
@@ -466,16 +466,26 @@
                 return;
             }
             try {
+                updateCloudSyncBadge('saving', '클라우드 연결 중...');
                 const app = initializeApp(activeConfig, 'sea-portal-' + Date.now());
-                db = getFirestore(app);
+                // 외부/샌드박스 환경에서도 안정적으로 연결되도록 Long Polling 옵션 적용
+                db = initializeFirestore(app, {
+                    experimentalForceLongPolling: true,
+                    useFetchStreams: false
+                });
                 auth = getAuth(app);
 
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
                     const cred = await signInWithCustomToken(auth, __initial_auth_token);
                     currentCloudUser = cred.user;
                 } else {
-                    const cred = await signInAnonymously(auth);
-                    currentCloudUser = cred.user;
+                    try {
+                        const cred = await signInAnonymously(auth);
+                        currentCloudUser = cred.user;
+                    } catch (authErr) {
+                        // 익명 로그인이 비활성화된 프로젝트라도 Firestore 규칙이 열려 있으면 직접 연결 진행
+                        currentCloudUser = { uid: 'direct-firestore-client' };
+                    }
                 }
 
                 if (!currentCloudUser) return;
@@ -513,11 +523,13 @@
                     }
                 }, (error) => {
                     console.error('Firestore snapshot error:', error);
-                    updateCloudSyncBadge('error', '동기화 오류 (권한/설정 확인)');
+                    const errCode = error && error.code ? error.code : 'sync-error';
+                    updateCloudSyncBadge('error', `동기화 오류 (${errCode})`);
                 });
             } catch (err) {
                 console.error('Firebase init error:', err);
-                updateCloudSyncBadge('error', '연결 실패 (설정 확인)');
+                const errCode = err && err.code ? err.code : (err && err.message ? err.message.slice(0, 24) : 'init-error');
+                updateCloudSyncBadge('error', `연결 실패 (${errCode})`);
             }
         }
 
@@ -569,7 +581,7 @@
         };
 
         window.saveCloudPortalState = async function(extraPatch = {}) {
-            if (!db || !currentCloudUser) return;
+            if (!db) return;
             try {
                 updateCloudSyncBadge('saving', '클라우드 저장 중...');
                 const payload = {
