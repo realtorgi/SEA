@@ -144,10 +144,10 @@
                 <p class="hidden md:block text-xs text-slate-500 dark:text-slate-400 font-medium" id="current-system-title">
                     통합 관리 포털
                 </p>
-                <span id="cloud-sync-badge" title="클라우드 실시간 데이터 동기화 상태" class="hidden sm:inline-flex items-center space-x-1 text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 font-bold">
+                <button onclick="openFirebaseConfigModal()" id="cloud-sync-badge" title="클릭하여 외부 호스팅용 Firebase 설정 입력" class="inline-flex items-center space-x-1 text-[10px] px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold transition cursor-pointer">
                     <span id="cloud-sync-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
                     <span id="cloud-sync-text">클라우드 연결 중</span>
-                </span>
+                </button>
             </div>
         </div>
 
@@ -378,6 +378,27 @@
         </div>
     </div>
 
+    <!-- 모달: 외부 호스팅용 Firebase 설정 입력 -->
+    <div id="firebase-config-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs">
+        <div class="bg-white dark:bg-[#161F33] text-slate-800 dark:text-slate-200 rounded-2xl w-full max-w-lg p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
+            <div class="flex justify-between items-center pb-2 border-b border-slate-100 dark:border-slate-800">
+                <h3 class="text-sm font-extrabold">☁️ 외부 호스팅용 Firebase 클라우드 설정</h3>
+                <button onclick="closeFirebaseConfigModal()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                GitHub Pages 등 외부 주소에서 실행할 때 실시간 동기화를 사용하려면, 기존 다른 앱에서 사용 중인 <strong>firebaseConfig 객체</strong>를 아래에 붙여넣어 주세요.
+            </p>
+            <textarea id="firebase-config-textarea" rows="7" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "...", "storageBucket": "...", "messagingSenderId": "...", "appId": "..."}' class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-3 rounded-xl text-xs font-mono"></textarea>
+            <div class="flex justify-between items-center pt-1">
+                <button onclick="clearManualFirebaseConfig()" class="text-[11px] text-rose-500 underline">저장된 설정 초기화</button>
+                <div class="flex space-x-2">
+                    <button onclick="closeFirebaseConfigModal()" class="px-4 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-semibold">취소</button>
+                    <button onclick="saveManualFirebaseConfig()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold">설정 저장 및 연결</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- 토스트 -->
     <div id="toast-box" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900 dark:bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl border border-slate-700">
         <span id="toast-msg"></span>
@@ -388,8 +409,27 @@
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
+        // 외부 호스팅(GitHub Pages 등)에 고정으로 넣으실 경우 아래 null 대신 { apiKey: "...", ... } 객체를 직접 입력하셔도 됩니다.
+        const HARDCODED_FIREBASE_CONFIG = null;
+
+        function resolveFirebaseConfig() {
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                return JSON.parse(__firebase_config);
+            }
+            if (HARDCODED_FIREBASE_CONFIG) {
+                return HARDCODED_FIREBASE_CONFIG;
+            }
+            try {
+                const saved = window.name && window.name.startsWith('SEA_FB_CFG:')
+                    ? window.name.replace('SEA_FB_CFG:', '')
+                    : null;
+                if (saved) return JSON.parse(saved);
+            } catch (e) {}
+            return null;
+        }
+
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'sea-portal-default';
-        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const firebaseConfig = resolveFirebaseConfig();
 
         let db = null;
         let auth = null;
@@ -412,13 +452,14 @@
             return doc(db, 'artifacts', appId, 'public', 'data', 'sea_portal', 'main_state');
         }
 
-        async function initCloudPortalSync() {
-            if (!firebaseConfig) {
-                updateCloudSyncBadge('error', '클라우드 설정 없음');
+        async function initCloudPortalSync(customConfigOverride = null) {
+            const activeConfig = customConfigOverride || firebaseConfig;
+            if (!activeConfig) {
+                updateCloudSyncBadge('error', '클라우드 설정 필요 (클릭)');
                 return;
             }
             try {
-                const app = initializeApp(firebaseConfig);
+                const app = initializeApp(activeConfig, 'sea-portal-' + Date.now());
                 db = getFirestore(app);
                 auth = getAuth(app);
 
@@ -465,22 +506,67 @@
                     }
                 }, (error) => {
                     console.error('Firestore snapshot error:', error);
-                    updateCloudSyncBadge('error', '동기화 오류');
+                    updateCloudSyncBadge('error', '동기화 오류 (권한/설정 확인)');
                 });
             } catch (err) {
                 console.error('Firebase init error:', err);
-                updateCloudSyncBadge('error', '연결 실패');
+                updateCloudSyncBadge('error', '연결 실패 (설정 확인)');
             }
         }
+
+        window.openFirebaseConfigModal = function() {
+            const modal = document.getElementById('firebase-config-modal');
+            const textarea = document.getElementById('firebase-config-textarea');
+            if (textarea && firebaseConfig) {
+                textarea.value = JSON.stringify(firebaseConfig, null, 2);
+            }
+            if (modal) modal.classList.remove('hidden');
+        };
+
+        window.closeFirebaseConfigModal = function() {
+            const modal = document.getElementById('firebase-config-modal');
+            if (modal) modal.classList.add('hidden');
+        };
+
+        window.saveManualFirebaseConfig = async function() {
+            const textarea = document.getElementById('firebase-config-textarea');
+            if (!textarea) return;
+            let raw = textarea.value.trim();
+            if (!raw) {
+                window.showToast('Firebase 설정 JSON을 입력해주세요.');
+                return;
+            }
+            try {
+                // JS 객체 형태(키에 따옴표 없는 경우)도 파싱 가능하도록 보정
+                raw = raw.replace(/^[^{]*({[\s\S]*})[^}]*$/, '$1');
+                const parsed = Function('"use strict";return (' + raw + ')')();
+                if (!parsed || !parsed.apiKey || !parsed.projectId) {
+                    throw new Error('apiKey 또는 projectId가 누락되었습니다.');
+                }
+                window.name = 'SEA_FB_CFG:' + JSON.stringify(parsed);
+                window.closeFirebaseConfigModal();
+                updateCloudSyncBadge('saving', '클라우드 연결 시도 중...');
+                await initCloudPortalSync(parsed);
+                window.showToast('Firebase 설정이 연결되었습니다! 영구 적용하려면 코드 상단 HARDCODED_FIREBASE_CONFIG에도 붙여넣어 주세요.');
+            } catch (e) {
+                window.showToast('형식 오류: 올바른 firebaseConfig 객체를 붙여넣어 주세요.');
+            }
+        };
+
+        window.clearManualFirebaseConfig = function() {
+            window.name = '';
+            window.closeFirebaseConfigModal();
+            updateCloudSyncBadge('error', '클라우드 설정 필요 (클릭)');
+            window.showToast('수동 설정이 초기화되었습니다.');
+        };
 
         window.saveCloudPortalState = async function(extraPatch = {}) {
             if (!db || !currentCloudUser) return;
             try {
                 updateCloudSyncBadge('saving', '클라우드 저장 중...');
                 const payload = {
-                    departments: window.departments,
-                    reports: window.reports,
-                    timetableMap: cloudTimetableCache,
+                    departments: window.departments || [],
+                    reports: window.reports || [],
                     updatedAt: new Date().toISOString(),
                     ...extraPatch
                 };
