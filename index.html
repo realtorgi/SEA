@@ -144,6 +144,10 @@
                 <p class="hidden md:block text-xs text-slate-500 dark:text-slate-400 font-medium" id="current-system-title">
                     통합 관리 포털
                 </p>
+                <span id="cloud-sync-badge" title="클라우드 실시간 데이터 동기화 상태" class="hidden sm:inline-flex items-center space-x-1 text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 font-bold">
+                    <span id="cloud-sync-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="cloud-sync-text">클라우드 연결 중</span>
+                </span>
             </div>
         </div>
 
@@ -379,6 +383,127 @@
         <span id="toast-msg"></span>
     </div>
 
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'sea-portal-default';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+        let db = null;
+        let auth = null;
+        let currentCloudUser = null;
+        let cloudTimetableCache = {};
+
+        function updateCloudSyncBadge(status, label) {
+            const dot = document.getElementById('cloud-sync-dot');
+            const text = document.getElementById('cloud-sync-text');
+            if (!dot || !text) return;
+            text.innerText = label;
+            dot.className = 'w-1.5 h-1.5 rounded-full ' + (
+                status === 'synced' ? 'bg-emerald-500' :
+                status === 'saving' ? 'bg-sky-500 animate-ping' :
+                status === 'error' ? 'bg-rose-500' : 'bg-amber-400 animate-pulse'
+            );
+        }
+
+        function getPortalStateDocRef() {
+            return doc(db, 'artifacts', appId, 'public', 'data', 'sea_portal', 'main_state');
+        }
+
+        async function initCloudPortalSync() {
+            if (!firebaseConfig) {
+                updateCloudSyncBadge('error', '클라우드 설정 없음');
+                return;
+            }
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentCloudUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentCloudUser = cred.user;
+                }
+
+                if (!currentCloudUser) return;
+
+                const stateDocRef = getPortalStateDocRef();
+                onSnapshot(stateDocRef, async (snap) => {
+                    if (snap.exists()) {
+                        const data = snap.data();
+                        if (Array.isArray(data.departments) && data.departments.length > 0) {
+                            window.departments = data.departments.map(d => {
+                                const def = window.defaultDepartments.find(x => x.id === d.id);
+                                return { ...d, gender: d.gender || (def ? def.gender : 'female') };
+                            });
+                        }
+                        if (Array.isArray(data.reports)) {
+                            window.reports = data.reports;
+                        }
+                        if (data.ceoPhoto) {
+                            const hImg = document.getElementById('ceo-header-img');
+                            const mImg = document.getElementById('ceo-main-img');
+                            if (hImg) hImg.src = data.ceoPhoto;
+                            if (mImg) mImg.src = data.ceoPhoto;
+                        }
+                        if (data.timetableMap && typeof data.timetableMap === 'object') {
+                            cloudTimetableCache = data.timetableMap;
+                        }
+                        window.renderAll();
+                        const repModal = document.getElementById('report-modal');
+                        if (repModal && !repModal.classList.contains('hidden')) {
+                            window.renderReportList();
+                        }
+                        updateCloudSyncBadge('synced', '클라우드 실시간 동기화');
+                    } else {
+                        await window.saveCloudPortalState();
+                    }
+                }, (error) => {
+                    console.error('Firestore snapshot error:', error);
+                    updateCloudSyncBadge('error', '동기화 오류');
+                });
+            } catch (err) {
+                console.error('Firebase init error:', err);
+                updateCloudSyncBadge('error', '연결 실패');
+            }
+        }
+
+        window.saveCloudPortalState = async function(extraPatch = {}) {
+            if (!db || !currentCloudUser) return;
+            try {
+                updateCloudSyncBadge('saving', '클라우드 저장 중...');
+                const payload = {
+                    departments: window.departments,
+                    reports: window.reports,
+                    timetableMap: cloudTimetableCache,
+                    updatedAt: new Date().toISOString(),
+                    ...extraPatch
+                };
+                await setDoc(getPortalStateDocRef(), payload, { merge: true });
+                updateCloudSyncBadge('synced', '클라우드 실시간 동기화');
+            } catch (err) {
+                console.error('Firestore save error:', err);
+                updateCloudSyncBadge('error', '저장 실패');
+                window.showToast('클라우드 저장 중 오류가 발생했습니다.');
+            }
+        };
+
+        window.getCloudTimetableCache = () => cloudTimetableCache;
+        window.setCloudTimetableCache = (newMap) => {
+            cloudTimetableCache = newMap;
+            window.saveCloudPortalState({ timetableMap: cloudTimetableCache });
+        };
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initCloudPortalSync();
+        });
+    </script>
+
     <script>
         const DEFAULT_CEO_FILE = CEO_GITHUB_PHOTO_URL;
         const PORTAL_ACCESS_PIN = "1234";
@@ -461,7 +586,8 @@
                 bannerColor: 'bg-[#2C7A7B]',
                 avatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&q=80&w=200',
                 teams: [
-                    { id: 't7', name: '내신대비', engName: 'School Exam Prep', url: 'https://realtorgi.github.io/testprep' }
+                    { id: 't7', name: '내신대비', engName: 'School Exam Prep', url: 'https://realtorgi.github.io/testprep' },
+                    { id: 't10', name: '내신 변형 문제', engName: 'Modified Exam Questions', url: '' }
                 ]
             },
             {
@@ -538,7 +664,7 @@
         function getTodayClassesFromAcademicDept() {
             const dayIdx = new Date().getDay();
             try {
-                const customMap = JSON.parse(localStorage.getItem('sea_academic_timetable_v1') || '{}');
+                const customMap = window.getCloudTimetableCache ? window.getCloudTimetableCache() : {};
                 if (Array.isArray(customMap[dayIdx]) && customMap[dayIdx].length > 0) {
                     return customMap[dayIdx];
                 }
@@ -561,9 +687,11 @@
                         }
                     });
                     if (extracted.length > 0) {
-                        const customMap = JSON.parse(localStorage.getItem('sea_academic_timetable_v1') || '{}');
+                        const customMap = { ...(window.getCloudTimetableCache ? window.getCloudTimetableCache() : {}) };
                         customMap[dayIdx] = extracted.slice(0, 5);
-                        localStorage.setItem('sea_academic_timetable_v1', JSON.stringify(customMap));
+                        if (window.setCloudTimetableCache) {
+                            window.setCloudTimetableCache(customMap);
+                        }
                     }
                 }
             } catch (e) {}
@@ -725,9 +853,7 @@
         }
 
         function getStoredCeoPassword() {
-            const saved = localStorage.getItem('sea_ceo_password');
-            if (!saved || saved === '0000') return '1234';
-            return saved;
+            return '1234';
         }
 
         function openAuthModal() {
@@ -1337,7 +1463,6 @@
 
         function toggleIframeForceDark() {
             iframeForceDark = !iframeForceDark;
-            localStorage.setItem('sea_iframe_force_dark_v2', iframeForceDark ? 'true' : 'false');
             syncIframeThemeState();
         }
 
@@ -1345,7 +1470,6 @@
             const html = document.documentElement;
             const isNowDark = !html.classList.contains('dark');
             html.classList.toggle('dark', isNowDark);
-            localStorage.setItem('theme', isNowDark ? 'dark' : 'light');
             document.getElementById('dark-icon').innerText = isNowDark ? '☀️' : '🌙';
             document.getElementById('dark-label').innerText = isNowDark ? '라이트' : '다크';
 
@@ -1366,7 +1490,6 @@
 
         function toggleLanguage() {
             currentLang = currentLang === 'ko' ? 'en' : 'ko';
-            localStorage.setItem('sea_lang', currentLang);
             document.getElementById('lang-btn').innerText = currentLang === 'en' ? '한국어' : 'ENG';
             document.getElementById('header-ceo-name').innerText = currentLang === 'en' ? 'Director Gi Nam' : '지남 원장님';
             document.getElementById('main-ceo-name').innerText = currentLang === 'en' ? 'Director Gi Nam' : '지남 원장님';
@@ -1556,21 +1679,51 @@
             if (!file) return;
             const reader = new FileReader();
             reader.onload = e => {
-                localStorage.setItem('sea_ceo_photo', e.target.result);
-                document.getElementById('ceo-header-img').src = e.target.result;
-                document.getElementById('ceo-main-img').src = e.target.result;
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const maxSize = 240;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > h && w > maxSize) {
+                        h = Math.round((h * maxSize) / w);
+                        w = maxSize;
+                    } else if (h > maxSize) {
+                        w = Math.round((w * maxSize) / h);
+                        h = maxSize;
+                    }
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+
+                    document.getElementById('ceo-header-img').src = compressedDataUrl;
+                    document.getElementById('ceo-main-img').src = compressedDataUrl;
+                    if (window.saveCloudPortalState) {
+                        window.saveCloudPortalState({ ceoPhoto: compressedDataUrl });
+                    }
+                    showToast('원장님 프로필 사진이 클라우드에 저장되었습니다.');
+                };
+                img.src = e.target.result;
             };
             reader.readAsDataURL(file);
         }
 
         function saveToStorage() {
-            localStorage.setItem('sea_departments_v5', JSON.stringify(departments));
+            window.departments = departments;
             renderAll();
+            if (window.saveCloudPortalState) {
+                window.saveCloudPortalState();
+            }
         }
 
         function saveReportsToStorage() {
-            localStorage.setItem('sea_reports_v1', JSON.stringify(reports));
+            window.reports = reports;
             renderAll();
+            if (window.saveCloudPortalState) {
+                window.saveCloudPortalState();
+            }
         }
 
         function updateUnreadBadge() {
@@ -1586,10 +1739,17 @@
         }
 
         function renderAll() {
+            departments = window.departments || departments;
+            reports = window.reports || reports;
             renderDepartments();
             renderBottomNav();
             updateUnreadBadge();
         }
+
+        window.defaultDepartments = defaultDepartments;
+        window.renderAll = renderAll;
+        window.renderReportList = renderReportList;
+        window.showToast = showToast;
 
         window.addEventListener('DOMContentLoaded', () => {
             if ('speechSynthesis' in window) {
@@ -1599,29 +1759,8 @@
                 };
             }
 
-            const savedPhoto = localStorage.getItem('sea_ceo_photo');
-            if (savedPhoto) {
-                document.getElementById('ceo-header-img').src = savedPhoto;
-                document.getElementById('ceo-main-img').src = savedPhoto;
-            }
-
-            const savedDept = localStorage.getItem('sea_departments_v5');
-            if (savedDept) {
-                try {
-                    const parsed = JSON.parse(savedDept);
-                    departments = parsed.map(d => {
-                        const def = defaultDepartments.find(x => x.id === d.id);
-                        return { ...d, gender: d.gender || (def ? def.gender : 'female') };
-                    });
-                } catch (e) {
-                    departments = JSON.parse(JSON.stringify(defaultDepartments));
-                }
-            } else {
-                departments = JSON.parse(JSON.stringify(defaultDepartments));
-            }
-
-            const savedRep = localStorage.getItem('sea_reports_v1');
-            reports = savedRep ? JSON.parse(savedRep) : [
+            departments = JSON.parse(JSON.stringify(defaultDepartments));
+            reports = [
                 {
                     id: 'rep_init_1',
                     deptId: 'dept2',
@@ -1633,12 +1772,13 @@
                     feedback: ''
                 }
             ];
+            window.departments = departments;
+            window.reports = reports;
 
-            const savedTheme = localStorage.getItem('theme');
-            const isDark = savedTheme !== 'light';
+            const isDark = true;
             document.documentElement.classList.toggle('dark', isDark);
-            document.getElementById('dark-icon').innerText = isDark ? '☀️' : '🌙';
-            document.getElementById('dark-label').innerText = isDark ? '라이트' : '다크';
+            document.getElementById('dark-icon').innerText = '☀️';
+            document.getElementById('dark-label').innerText = '라이트';
 
             const iframeEl = document.getElementById('active-iframe');
             if (iframeEl) {
