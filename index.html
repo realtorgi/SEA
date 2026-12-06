@@ -410,7 +410,14 @@
         import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // 외부 호스팅(GitHub Pages 등)에 고정으로 넣으실 경우 아래 null 대신 { apiKey: "...", ... } 객체를 직접 입력하셔도 됩니다.
-        const HARDCODED_FIREBASE_CONFIG = null;
+        const HARDCODED_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyDJDQCw0b8K99E1m03YvvaTh_d549nkYrY",
+            authDomain: "seattlegi.firebaseapp.com",
+            projectId: "seattlegi",
+            storageBucket: "seattlegi.firebasestorage.app",
+            messagingSenderId: "235459471260",
+            appId: "1:235459471260:web:68c88e054969e020330a59"
+        };
 
         function resolveFirebaseConfig() {
             if (typeof __firebase_config !== 'undefined' && __firebase_config) {
@@ -429,7 +436,7 @@
         }
 
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'sea-portal-default';
-        const firebaseConfig = resolveFirebaseConfig();
+        let firebaseConfig = resolveFirebaseConfig();
 
         let db = null;
         let auth = null;
@@ -517,8 +524,9 @@
         window.openFirebaseConfigModal = function() {
             const modal = document.getElementById('firebase-config-modal');
             const textarea = document.getElementById('firebase-config-textarea');
-            if (textarea && firebaseConfig) {
-                textarea.value = JSON.stringify(firebaseConfig, null, 2);
+            firebaseConfig = resolveFirebaseConfig();
+            if (textarea) {
+                textarea.value = firebaseConfig ? JSON.stringify(firebaseConfig, null, 2) : '';
             }
             if (modal) modal.classList.remove('hidden');
         };
