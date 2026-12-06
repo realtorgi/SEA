@@ -510,6 +510,7 @@
         let isEditMode = false;
         let currentLang = 'ko';
         let activeDeptId = null;
+        let activeTeamId = null;
         let modalAction = null;
         let toastTimer = null;
         let iframeForceDark = false;
@@ -1191,16 +1192,23 @@
                 const displayManager = isEn ? (dept.engManager || dept.manager) : dept.manager;
                 const pendingCount = reports.filter(r => r.deptId === dept.id && !r.checked).length;
 
-                const teamsHtml = dept.teams.map(team => {
+                const teamsHtml = dept.teams.map((team, tIdx) => {
                     const tName = isEn ? (team.engName || team.name) : team.name;
                     return `
-                        <div class="flex items-center justify-between">
-                            <button onclick="${isEditMode ? '' : `switchTab('${team.id}', '${tName}', '${team.url || ''}')`}"
-                                    class="flex-1 text-left py-2 px-2.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition flex items-center space-x-2">
-                                <span class="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500"></span>
+                        <div class="flex items-center justify-between group">
+                            <button onclick="${isEditMode ? `openEditTeamModal('${dept.id}', '${team.id}')` : `switchTab('${team.id}', '${tName}', '${team.url || ''}')`}"
+                                    class="flex-1 text-left py-2 px-2.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition flex items-center space-x-2 min-w-0">
+                                <span class="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0"></span>
                                 <span class="text-xs font-medium truncate">${tName}</span>
                             </button>
-                            ${isEditMode ? `<button onclick="deleteTeam('${dept.id}', '${team.id}')" class="ml-1 p-1 text-rose-500 text-xs">✕</button>` : ''}
+                            ${isEditMode ? `
+                                <div class="flex items-center space-x-0.5 ml-1 shrink-0">
+                                    <button onclick="moveTeamOrder('${dept.id}', ${tIdx}, -1)" title="위로 이동" class="p-1 text-slate-400 hover:text-indigo-500 text-[11px] ${tIdx === 0 ? 'opacity-30 pointer-events-none' : ''}">↑</button>
+                                    <button onclick="moveTeamOrder('${dept.id}', ${tIdx}, 1)" title="아래로 이동" class="p-1 text-slate-400 hover:text-indigo-500 text-[11px] ${tIdx === dept.teams.length - 1 ? 'opacity-30 pointer-events-none' : ''}">↓</button>
+                                    <button onclick="openEditTeamModal('${dept.id}', '${team.id}')" title="하위팀 이름/URL 수정" class="p-1 text-indigo-500 hover:text-indigo-400 text-xs">✏️</button>
+                                    <button onclick="deleteTeam('${dept.id}', '${team.id}')" title="하위팀 삭제" class="p-1 text-rose-500 hover:text-rose-400 text-xs">✕</button>
+                                </div>
+                            ` : ''}
                         </div>
                     `;
                 }).join('');
@@ -1212,7 +1220,7 @@
                     <div class="bg-slate-100 dark:bg-[#161E31] border-b border-slate-200/70 dark:border-slate-700/70 px-4 py-3.5 text-center relative">
                         <h3 class="text-sm font-extrabold text-slate-900 dark:text-white truncate">${displayDeptName}</h3>
                         <p class="text-[10px] font-semibold text-slate-600 dark:text-slate-400 truncate mt-0.5">${displaySubName}</p>
-                        <button onclick="openEditModal('${dept.id}')" class="${isEditMode ? 'flex' : 'hidden'} absolute right-2 top-2 w-6 h-6 rounded bg-slate-900/10 dark:bg-white/10 items-center justify-center text-xs">✏️</button>
+                        <button onclick="openEditModal('${dept.id}')" title="부서 정보 수정" class="${isEditMode ? 'flex' : 'hidden'} absolute right-2 top-2 w-6 h-6 rounded bg-slate-900/10 dark:bg-white/10 items-center justify-center text-xs">✏️</button>
                     </div>
                     <div class="${dept.bannerColor || 'bg-[#3B66B8]'} px-4 py-4 flex flex-col items-center text-white">
                         <img src="${dept.avatar}" onerror="this.src=FALLBACK_CEO_AVATAR" alt="${displayManager}" class="w-14 h-14 rounded-full object-cover object-top border-2 border-white/80 shadow-md mb-2">
@@ -1368,7 +1376,11 @@
         function toggleEditMode() {
             isEditMode = !isEditMode;
             document.getElementById('edit-btn-label').innerText = isEditMode ? '개편 완료' : '조직 개편';
-            if (!isEditMode) saveToStorage();
+            if (isEditMode) {
+                showToast('조직 개편 모드: 부서 또는 하위 팀 옆 ✏️ 버튼을 눌러 이름을 수정하세요.');
+            } else {
+                saveToStorage();
+            }
             renderDepartments();
         }
 
@@ -1404,13 +1416,57 @@
 
         function openAddTeamModal(deptId) {
             activeDeptId = deptId;
+            activeTeamId = null;
             modalAction = 'ADD_TEAM';
             document.getElementById('modal-title').innerText = '하위 팀 추가';
             document.getElementById('modal-form-content').innerHTML = `
-                <div><label class="block font-bold mb-1">팀/업무명</label><input id="field-team-name" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
-                <div><label class="block font-bold mb-1">연결 URL</label><input id="field-team-url" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
+                <div><label class="block font-bold mb-1">하위 팀명 (국문)</label><input id="field-team-name" placeholder="예: 시간표 시스템" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
+                <div><label class="block font-bold mb-1">하위 팀명 (영문 표기 - 선택)</label><input id="field-team-eng" placeholder="예: Timetable System" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
+                <div><label class="block font-bold mb-1">연결 URL (GitHub Pages 등)</label><input id="field-team-url" placeholder="https://realtorgi.github.io/..." class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
             `;
             document.getElementById('edit-modal').classList.remove('hidden');
+        }
+
+        function openEditTeamModal(deptId, teamId) {
+            const dept = departments.find(d => d.id === deptId);
+            if (!dept) return;
+            const team = dept.teams.find(t => t.id === teamId);
+            if (!team) return;
+
+            activeDeptId = deptId;
+            activeTeamId = teamId;
+            modalAction = 'EDIT_TEAM';
+            document.getElementById('modal-title').innerText = `'${team.name}' 하위 팀 수정`;
+            document.getElementById('modal-form-content').innerHTML = `
+                <div>
+                    <label class="block font-bold mb-1">하위 팀명 (국문)</label>
+                    <input id="field-team-name" value="${team.name || ''}" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl">
+                </div>
+                <div>
+                    <label class="block font-bold mb-1">하위 팀명 (영문 표기)</label>
+                    <input id="field-team-eng" value="${team.engName || ''}" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl">
+                </div>
+                <div>
+                    <label class="block font-bold mb-1">연결 URL</label>
+                    <input id="field-team-url" value="${team.url || ''}" placeholder="https://realtorgi.github.io/..." class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl">
+                </div>
+            `;
+            document.getElementById('edit-modal').classList.remove('hidden');
+            setTimeout(() => {
+                const input = document.getElementById('field-team-name');
+                if (input) input.focus();
+            }, 60);
+        }
+
+        function moveTeamOrder(deptId, index, direction) {
+            const dept = departments.find(d => d.id === deptId);
+            if (!dept) return;
+            const targetIdx = index + direction;
+            if (targetIdx < 0 || targetIdx >= dept.teams.length) return;
+            const temp = dept.teams[index];
+            dept.teams[index] = dept.teams[targetIdx];
+            dept.teams[targetIdx] = temp;
+            saveToStorage();
         }
 
         function saveReorg() {
@@ -1433,8 +1489,26 @@
             } else if (modalAction === 'ADD_TEAM') {
                 const d = departments.find(x => x.id === activeDeptId);
                 const tName = document.getElementById('field-team-name').value.trim();
+                const tEng = document.getElementById('field-team-eng')?.value.trim() || '';
                 const tUrl = document.getElementById('field-team-url').value.trim();
-                if (d && tName) d.teams.push({ id: 't_' + Date.now(), name: tName, url: tUrl });
+                if (d && tName) {
+                    d.teams.push({ id: 't_' + Date.now(), name: tName, engName: tEng, url: tUrl });
+                    showToast(`'${tName}' 하위 팀이 추가되었습니다.`);
+                }
+            } else if (modalAction === 'EDIT_TEAM') {
+                const d = departments.find(x => x.id === activeDeptId);
+                if (d) {
+                    const t = d.teams.find(x => x.id === activeTeamId);
+                    const newName = document.getElementById('field-team-name').value.trim();
+                    const newEng = document.getElementById('field-team-eng')?.value.trim() || '';
+                    const newUrl = document.getElementById('field-team-url').value.trim();
+                    if (t && newName) {
+                        t.name = newName;
+                        t.engName = newEng;
+                        t.url = newUrl;
+                        showToast(`'${newName}' 정보가 수정되었습니다.`);
+                    }
+                }
             }
             saveToStorage();
             closeModal();
