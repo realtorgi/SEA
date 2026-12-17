@@ -494,10 +494,19 @@
                 onSnapshot(stateDocRef, async (snap) => {
                     if (snap.exists()) {
                         const data = snap.data();
+                        let needsCloudUrlFix = false;
                         if (Array.isArray(data.departments) && data.departments.length > 0) {
                             window.departments = data.departments.map(d => {
                                 const def = window.defaultDepartments.find(x => x.id === d.id);
-                                return { ...d, gender: d.gender || (def ? def.gender : 'female') };
+                                const fixedTeams = Array.isArray(d.teams) ? d.teams.map(t => {
+                                    const isConsultTeam = t.id === 't9' || t.name === '상담 일지 관리' || (t.url && t.url.includes('realtorgi.github.io/consulting'));
+                                    if (isConsultTeam && (!t.url || t.url.includes('realtorgi.github.io/consulting'))) {
+                                        needsCloudUrlFix = true;
+                                        return { ...t, url: 'https://realtorgi.github.io/interview' };
+                                    }
+                                    return t;
+                                }) : [];
+                                return { ...d, teams: fixedTeams, gender: d.gender || (def ? def.gender : 'female') };
                             });
                         }
                         if (Array.isArray(data.reports)) {
@@ -513,6 +522,9 @@
                             cloudTimetableCache = data.timetableMap;
                         }
                         window.renderAll();
+                        if (needsCloudUrlFix) {
+                            await window.saveCloudPortalState();
+                        }
                         const repModal = document.getElementById('report-modal');
                         if (repModal && !repModal.classList.contains('hidden')) {
                             window.renderReportList();
@@ -706,7 +718,7 @@
                 bannerColor: 'bg-[#C05621]',
                 avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&q=80&w=200',
                 teams: [
-                    { id: 't9', name: '상담 일지 관리', engName: 'Consultation Records', url: 'https://realtorgi.github.io/consulting' }
+                    { id: 't9', name: '상담 일지 관리', engName: 'Consultation Records', url: 'https://realtorgi.github.io/interview' }
                 ]
             },
             {
