@@ -494,19 +494,10 @@
                 onSnapshot(stateDocRef, async (snap) => {
                     if (snap.exists()) {
                         const data = snap.data();
-                        let needsCloudUrlFix = false;
                         if (Array.isArray(data.departments) && data.departments.length > 0) {
                             window.departments = data.departments.map(d => {
                                 const def = window.defaultDepartments.find(x => x.id === d.id);
-                                const fixedTeams = Array.isArray(d.teams) ? d.teams.map(t => {
-                                    const isConsultTeam = t.id === 't9' || t.name === '상담 일지 관리' || (t.url && t.url.includes('realtorgi.github.io/consulting'));
-                                    if (isConsultTeam && (!t.url || t.url.includes('realtorgi.github.io/consulting'))) {
-                                        needsCloudUrlFix = true;
-                                        return { ...t, url: 'https://realtorgi.github.io/interview' };
-                                    }
-                                    return t;
-                                }) : [];
-                                return { ...d, teams: fixedTeams, gender: d.gender || (def ? def.gender : 'female') };
+                                return { ...d, gender: d.gender || (def ? def.gender : 'female') };
                             });
                         }
                         if (Array.isArray(data.reports)) {
@@ -522,9 +513,6 @@
                             cloudTimetableCache = data.timetableMap;
                         }
                         window.renderAll();
-                        if (needsCloudUrlFix) {
-                            await window.saveCloudPortalState();
-                        }
                         const repModal = document.getElementById('report-modal');
                         if (repModal && !repModal.classList.contains('hidden')) {
                             window.renderReportList();
@@ -534,9 +522,14 @@
                         await window.saveCloudPortalState();
                     }
                 }, (error) => {
-                    console.error('Firestore snapshot error:', error);
-                    const errCode = error && error.code ? error.code : 'sync-error';
-                    updateCloudSyncBadge('error', `동기화 오류 (${errCode})`);
+                    if (error && error.code === 'permission-denied') {
+                        console.warn('Firestore 권한 없음(permission-denied): Firebase 콘솔의 Firestore 보안 규칙을 확인하세요. 로컬 모드로 동작합니다.');
+                        updateCloudSyncBadge('error', '권한 필요 (로컬 모드)');
+                    } else {
+                        console.error('Firestore snapshot error:', error);
+                        const errCode = error && error.code ? error.code : 'sync-error';
+                        updateCloudSyncBadge('error', `동기화 오류 (${errCode})`);
+                    }
                 });
             } catch (err) {
                 console.error('Firebase init error:', err);
@@ -569,7 +562,6 @@
                 return;
             }
             try {
-                // JS 객체 형태(키에 따옴표 없는 경우)도 파싱 가능하도록 보정
                 raw = raw.replace(/^[^{]*({[\s\S]*})[^}]*$/, '$1');
                 const parsed = Function('"use strict";return (' + raw + ')')();
                 if (!parsed || !parsed.apiKey || !parsed.projectId) {
@@ -605,9 +597,15 @@
                 await setDoc(getPortalStateDocRef(), payload, { merge: true });
                 updateCloudSyncBadge('synced', '클라우드 실시간 동기화');
             } catch (err) {
-                console.error('Firestore save error:', err);
-                updateCloudSyncBadge('error', '저장 실패');
-                window.showToast('클라우드 저장 중 오류가 발생했습니다.');
+                if (err && err.code === 'permission-denied') {
+                    console.warn('Firestore 쓰기 권한 없음(permission-denied): Firebase 콘솔의 Firestore 보안 규칙을 확인하세요.');
+                    updateCloudSyncBadge('error', '저장 권한 필요');
+                    window.showToast('클라우드 저장 권한이 없습니다. Firebase 규칙을 확인해 주세요.');
+                } else {
+                    console.error('Firestore save error:', err);
+                    updateCloudSyncBadge('error', '저장 실패');
+                    window.showToast('클라우드 저장 중 오류가 발생했습니다.');
+                }
             }
         };
 
@@ -638,7 +636,7 @@
                 const lockScreen = document.getElementById('portal-lock-screen');
                 if (lockScreen) lockScreen.classList.add('hidden');
                 if (errEl) errEl.classList.add('hidden');
-                playSecretaryBriefing(false);
+                // 포털 입장 시 레오 브리핑 자동 재생 제거 (상단 버튼 클릭 시에만 재생)
             } else {
                 if (errEl) errEl.classList.remove('hidden');
                 if (cardEl) {
@@ -718,7 +716,7 @@
                 bannerColor: 'bg-[#C05621]',
                 avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&q=80&w=200',
                 teams: [
-                    { id: 't9', name: '상담 일지 관리', engName: 'Consultation Records', url: 'https://realtorgi.github.io/interview' }
+                    { id: 't9', name: '상담 일지 관리', engName: 'Consultation Records', url: 'https://realtorgi.github.io/consulting' }
                 ]
             },
             {
@@ -761,7 +759,6 @@
         let selectedSeatId = 'leo';
         let voiceSequenceTimer = null;
         let activeSpeechToken = 0;
-        let hasAutoSpokenOnEntry = false;
         let dialogueEntries = [];
         let recognitionInstance = null;
 
@@ -843,8 +840,14 @@
             const koVoices = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
             if (koVoices.length === 0) return null;
 
-            const maleTokens = ['male', '남성', '남자', 'min', 'hyun', 'joon', 'inhyeok', 'gildong', 'bongjin', 'jimin'];
-            const femaleTokens = ['female', '여성', '여자', 'sunhi', 'jiyeon', 'yuna', 'seoyeon', 'sora', 'heami', 'narae'];
+            const maleTokens = [
+                'male', '남성', '남자', 'injoon', 'hyunsu', 'gookmin', 'bongjin', 'jimin',
+                'min', 'hyun', 'joon', 'inhyeok', 'gildong', 'wavenet-c', 'wavenet-d', 'neural2-c'
+            ];
+            const femaleTokens = [
+                'female', '여성', '여자', 'sunhi', 'jiyeon', 'yuna', 'seoyeon', 'sora',
+                'heami', 'narae', 'wavenet-a', 'wavenet-b', 'neural2-a', 'neural2-b'
+            ];
 
             const males = koVoices.filter(v => maleTokens.some(t => (v.name || '').toLowerCase().includes(t)));
             const females = koVoices.filter(v => femaleTokens.some(t => (v.name || '').toLowerCase().includes(t)));
@@ -878,8 +881,9 @@
                 onDone = null
             } = options;
 
+            // 남성 음성이 따로 없을 경우에도 확실히 남성 톤으로 들리도록 피치를 낮춤
             const pitch = gender === 'male'
-                ? Math.max(0.68, Math.min(0.88, 0.78 + (seatIndex % 3) * 0.04))
+                ? Math.max(0.55, Math.min(0.76, 0.65 + (seatIndex % 3) * 0.04))
                 : Math.max(1.05, Math.min(1.32, 1.12 + (seatIndex % 3) * 0.05));
 
             const cleanText = String(text).replace(/\n+/g, ' ');
@@ -943,10 +947,8 @@
             return `지남 원장님, 안녕하십니까. 남성 비서 레오입니다. 오늘 ${todayStr}입니다. 학사운영팀 시간표 기준 오늘 수업은 ${classSummary} 예정되어 있습니다. 전 부서 보고 내용을 정리해 드리면, ${deptLines.join(' ')} 이상입니다.`;
         }
 
-        function playSecretaryBriefing(force = false) {
+        function playSecretaryBriefing(force = true) {
             if (!isPortalUnlocked) return;
-            if (!force && hasAutoSpokenOnEntry) return;
-            hasAutoSpokenOnEntry = true;
             stopVoiceSpeech();
             const script = buildLeoBriefingScript();
             speakNaturalText(script, { gender: 'male', seatIndex: 0, rate: 0.96 });
