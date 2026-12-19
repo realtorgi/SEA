@@ -442,6 +442,110 @@
         let auth = null;
         let currentCloudUser = null;
         let cloudTimetableCache = {};
+        let homeworkMissingCount = 0;
+        let homeworkMissingDeadlinePassed = false;
+        let homeworkMissingSnapshotUnsub = null;
+        let homeworkMissingSnapshotDate = '';
+        window.automatedTeamReports = [];
+        const teamReportProjects = [
+            { id: 'seattlegi', projectId: 'seattlegi', config: HARDCODED_FIREBASE_CONFIG, reportIds: ['dept6'] },
+            { id: 'sea-timetable', projectId: 'sea-timetable', config: { apiKey: 'AIzaSyCLLlZm22Z2UPPBhbuT7qd-dmoDJ9Tklas', authDomain: 'sea-timetable.firebaseapp.com', projectId: 'sea-timetable', storageBucket: 'sea-timetable.firebasestorage.app', messagingSenderId: '303251364908', appId: '1:303251364908:web:c9e9d7389c9cc759748589' }, reportIds: ['dept1'] },
+            { id: 'sea-patten', projectId: 'sea-patten', config: { apiKey: 'AIzaSyAWDVumJr03-BKDDrGwr5qVhjwav3j6Ov0', authDomain: 'sea-patten.firebaseapp.com', projectId: 'sea-patten', storageBucket: 'sea-patten.firebasestorage.app', messagingSenderId: '417786307737', appId: '1:417786307737:web:dabf32b578e4e0f59e0408' }, reportIds: ['dept3'] },
+            { id: 'seattle-english-prep', projectId: 'seattle-english-prep', config: { apiKey: 'AIzaSyCEeDxWeHhnyLKDr2IKg3gEDKUVxY25ySc', authDomain: 'seattle-english-prep.firebaseapp.com', projectId: 'seattle-english-prep', storageBucket: 'seattle-english-prep.firebasestorage.app', messagingSenderId: '343351040204', appId: '1:343351040204:web:21650c96f31dd346ae0a69' }, reportIds: ['dept4'] },
+            { id: 'sea-modified', projectId: 'sea-modified', config: { apiKey: 'AIzaSyB3vZHCDCIOZ09kWAOrZFOxowwO4wY2uXw', authDomain: 'sea-modified.firebaseapp.com', projectId: 'sea-modified', storageBucket: 'sea-modified.firebasestorage.app', messagingSenderId: '520643924522', appId: '1:520643924522:web:fa2f1c4d1be2798bd3e953' }, reportIds: ['dept4'] },
+            { id: 'sea-payroll', projectId: 'sea-payroll', config: { apiKey: 'AIzaSyBFGI_PiJtyHGVQKkmwUiWoAaf_0nXHFVk', authDomain: 'sea-payroll.firebaseapp.com', projectId: 'sea-payroll', storageBucket: 'sea-payroll.appspot.com', messagingSenderId: '964376578947', appId: '1:964376578947:web:35ff98f0f254bbc73544b6' }, reportIds: ['dept5'] }
+        ];
+        let teamReportListeners = [];
+        let teamReportSnapshotDate = '';
+        const teamReportDbs = {};
+
+        function getAllReports() {
+            return [...(window.reports || []), ...(window.automatedTeamReports || [])];
+        }
+        window.getAllReports = getAllReports;
+
+        function seoulDateKey() {
+            const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+            const part = key => parts.find(item => item.type === key).value;
+            return `${part('year')}-${part('month')}-${part('day')}`;
+        }
+
+        async function startAutomatedTeamReportListeners() {
+            const today = seoulDateKey();
+            if (teamReportSnapshotDate === today) return;
+            teamReportListeners.forEach(unsubscribe => unsubscribe());
+            teamReportListeners = [];
+            teamReportSnapshotDate = today;
+            const reportsByKey = {};
+
+            teamReportProjects.forEach(project => {
+                project.reportIds.forEach(deptId => {
+                    const reportId = `auto_${today}_${deptId}_${project.projectId}`;
+                    const path = ['artifacts', 'sea-portal-default', 'public', 'data', 'sea_portal', 'teamDailyReports', reportId];
+                    const reportRef = doc(db, ...path);
+                    if (project.projectId === 'seattlegi') {
+                        teamReportListeners.push(onSnapshot(reportRef, snap => {
+                            if (snap.exists()) reportsByKey[reportId] = { ...snap.data(), reportSourceId: project.id };
+                            else delete reportsByKey[reportId];
+                            window.automatedTeamReports = Object.values(reportsByKey);
+                            window.renderAll?.();
+                            if (!document.getElementById('report-modal').classList.contains('hidden')) window.renderReportList?.();
+                        }, error => console.warn('자동 업무보고 동기화 오류:', project.id, error.code || error.message)));
+                    }
+                });
+            });
+
+            for (const project of teamReportProjects.filter(item => item.projectId !== 'seattlegi')) {
+                try {
+                    let reportDb = teamReportDbs[project.id];
+                    if (!reportDb) {
+                        const app = initializeApp(project.config, `sea-team-reports-${project.id}`);
+                        reportDb = initializeFirestore(app, { experimentalForceLongPolling: true, useFetchStreams: false });
+                        teamReportDbs[project.id] = reportDb;
+                        const auth = getAuth(app);
+                        try { await signInAnonymously(auth); }
+                        catch (authError) { console.warn('익명 인증을 사용할 수 없어 기존 Firestore 규칙으로 연결을 시도합니다:', project.id, authError.code || authError.message); }
+                    }
+                    project.reportIds.forEach(deptId => {
+                        const reportId = `auto_${today}_${deptId}_${project.projectId}`;
+                        const path = ['artifacts', 'sea-portal-default', 'public', 'data', 'sea_portal', 'teamDailyReports', reportId];
+                        teamReportListeners.push(onSnapshot(doc(reportDb, ...path), snap => {
+                            if (snap.exists()) reportsByKey[reportId] = { ...snap.data(), reportSourceId: project.id };
+                            else delete reportsByKey[reportId];
+                            window.automatedTeamReports = Object.values(reportsByKey);
+                            window.renderAll?.();
+                            if (!document.getElementById('report-modal').classList.contains('hidden')) window.renderReportList?.();
+                        }, error => console.warn('자동 업무보고 동기화 오류:', project.id, error.code || error.message)));
+                    });
+                } catch (error) {
+                    console.warn('자동 업무보고 프로젝트 연결 실패:', project.id, error.code || error.message);
+                }
+            }
+        }
+
+        function seoulDateTimeParts() {
+            const parts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23'
+            }).formatToParts(new Date());
+            const part = key => parts.find(item => item.type === key).value;
+            return { date: `${part('year')}-${part('month')}-${part('day')}`, hour: Number(part('hour')) };
+        }
+
+        function refreshHomeworkMissingBadge() {
+            const { date, hour } = seoulDateTimeParts();
+            homeworkMissingDeadlinePassed = hour >= 23;
+            if (homeworkMissingSnapshotDate !== date && db) {
+                if (homeworkMissingSnapshotUnsub) homeworkMissingSnapshotUnsub();
+                homeworkMissingSnapshotDate = date;
+                homeworkMissingCount = 0;
+                homeworkMissingSnapshotUnsub = onSnapshot(doc(db, 'homeworkNonCompliance', date), snap => {
+                    const data = snap.exists() ? snap.data() : {};
+                    homeworkMissingCount = Object.keys(data.students || {}).length;
+                    renderDepartments();
+                }, error => console.error('숙제 미이행 현황 동기화 오류:', error));
+            }
+            renderDepartments();
+        }
 
         function updateCloudSyncBadge(status, label) {
             const dot = document.getElementById('cloud-sync-dot');
@@ -490,14 +594,32 @@
 
                 if (!currentCloudUser) return;
 
+                refreshHomeworkMissingBadge();
+                setInterval(refreshHomeworkMissingBadge, 30000);
+                startAutomatedTeamReportListeners();
+                setInterval(startAutomatedTeamReportListeners, 60000);
+
                 const stateDocRef = getPortalStateDocRef();
                 onSnapshot(stateDocRef, async (snap) => {
                     if (snap.exists()) {
                         const data = snap.data();
+                        let needsCloudUrlFix = false;
                         if (Array.isArray(data.departments) && data.departments.length > 0) {
                             window.departments = data.departments.map(d => {
                                 const def = window.defaultDepartments.find(x => x.id === d.id);
-                                return { ...d, gender: d.gender || (def ? def.gender : 'female') };
+                                const fixedTeams = Array.isArray(d.teams) ? d.teams.map(t => {
+                                    const isConsultTeam = t.id === 't9' || t.name === '상담 일지 관리' || (t.url && t.url.includes('realtorgi.github.io/consulting'));
+                                    if (isConsultTeam && (!t.url || t.url.includes('realtorgi.github.io/consulting'))) {
+                                        needsCloudUrlFix = true;
+                                        return { ...t, url: 'https://realtorgi.github.io/interview' };
+                                    }
+                                    return t;
+                                }) : [];
+                                if (d.id === 'dept2' && !fixedTeams.some(t => t.id === 't11')) {
+                                    fixedTeams.push({ id: 't11', name: '숙제 미이행 학생관리', engName: 'Missing Homework Management', url: 'https://realtorgi.github.io/homework-missing' });
+                                    needsCloudUrlFix = true;
+                                }
+                                return { ...d, teams: fixedTeams, gender: d.gender || (def ? def.gender : 'female') };
                             });
                         }
                         if (Array.isArray(data.reports)) {
@@ -513,6 +635,9 @@
                             cloudTimetableCache = data.timetableMap;
                         }
                         window.renderAll();
+                        if (needsCloudUrlFix) {
+                            await window.saveCloudPortalState();
+                        }
                         const repModal = document.getElementById('report-modal');
                         if (repModal && !repModal.classList.contains('hidden')) {
                             window.renderReportList();
@@ -522,14 +647,9 @@
                         await window.saveCloudPortalState();
                     }
                 }, (error) => {
-                    if (error && error.code === 'permission-denied') {
-                        console.warn('Firestore 권한 없음(permission-denied): Firebase 콘솔의 Firestore 보안 규칙을 확인하세요. 로컬 모드로 동작합니다.');
-                        updateCloudSyncBadge('error', '권한 필요 (로컬 모드)');
-                    } else {
-                        console.error('Firestore snapshot error:', error);
-                        const errCode = error && error.code ? error.code : 'sync-error';
-                        updateCloudSyncBadge('error', `동기화 오류 (${errCode})`);
-                    }
+                    console.error('Firestore snapshot error:', error);
+                    const errCode = error && error.code ? error.code : 'sync-error';
+                    updateCloudSyncBadge('error', `동기화 오류 (${errCode})`);
                 });
             } catch (err) {
                 console.error('Firebase init error:', err);
@@ -562,6 +682,7 @@
                 return;
             }
             try {
+                // JS 객체 형태(키에 따옴표 없는 경우)도 파싱 가능하도록 보정
                 raw = raw.replace(/^[^{]*({[\s\S]*})[^}]*$/, '$1');
                 const parsed = Function('"use strict";return (' + raw + ')')();
                 if (!parsed || !parsed.apiKey || !parsed.projectId) {
@@ -597,15 +718,9 @@
                 await setDoc(getPortalStateDocRef(), payload, { merge: true });
                 updateCloudSyncBadge('synced', '클라우드 실시간 동기화');
             } catch (err) {
-                if (err && err.code === 'permission-denied') {
-                    console.warn('Firestore 쓰기 권한 없음(permission-denied): Firebase 콘솔의 Firestore 보안 규칙을 확인하세요.');
-                    updateCloudSyncBadge('error', '저장 권한 필요');
-                    window.showToast('클라우드 저장 권한이 없습니다. Firebase 규칙을 확인해 주세요.');
-                } else {
-                    console.error('Firestore save error:', err);
-                    updateCloudSyncBadge('error', '저장 실패');
-                    window.showToast('클라우드 저장 중 오류가 발생했습니다.');
-                }
+                console.error('Firestore save error:', err);
+                updateCloudSyncBadge('error', '저장 실패');
+                window.showToast('클라우드 저장 중 오류가 발생했습니다.');
             }
         };
 
@@ -636,7 +751,6 @@
                 const lockScreen = document.getElementById('portal-lock-screen');
                 if (lockScreen) lockScreen.classList.add('hidden');
                 if (errEl) errEl.classList.add('hidden');
-                // 포털 입장 시 레오 브리핑 자동 재생 제거 (상단 버튼 클릭 시에만 재생)
             } else {
                 if (errEl) errEl.classList.remove('hidden');
                 if (cardEl) {
@@ -675,7 +789,8 @@
                 bannerColor: 'bg-[#354B75]',
                 avatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&q=80&w=200',
                 teams: [
-                    { id: 't4', name: '숙제 관리', engName: 'Homework Tracking', url: 'https://realtorgi.github.io/homework' }
+                    { id: 't4', name: '숙제 관리', engName: 'Homework Tracking', url: 'https://realtorgi.github.io/homework' },
+                    { id: 't11', name: '숙제 미이행 학생관리', engName: 'Missing Homework Management', url: 'https://realtorgi.github.io/homework-missing' }
                 ]
             },
             {
@@ -716,7 +831,7 @@
                 bannerColor: 'bg-[#C05621]',
                 avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&q=80&w=200',
                 teams: [
-                    { id: 't9', name: '상담 일지 관리', engName: 'Consultation Records', url: 'https://realtorgi.github.io/consulting' }
+                    { id: 't9', name: '상담 일지 관리', engName: 'Consultation Records', url: 'https://realtorgi.github.io/interview' }
                 ]
             },
             {
@@ -759,6 +874,7 @@
         let selectedSeatId = 'leo';
         let voiceSequenceTimer = null;
         let activeSpeechToken = 0;
+        let hasAutoSpokenOnEntry = false;
         let dialogueEntries = [];
         let recognitionInstance = null;
 
@@ -835,40 +951,59 @@
         }
 
         function pickGenderKoreanVoice(gender = 'male', seatIndex = 0) {
-            if (!('speechSynthesis' in window)) return null;
+            if (!('speechSynthesis' in window)) return { voice: null, matchedGender: false };
             const voices = window.speechSynthesis.getVoices() || [];
             const koVoices = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
-            if (koVoices.length === 0) return null;
+            if (koVoices.length === 0) return { voice: null, matchedGender: false };
 
-            const maleTokens = [
-                'male', '남성', '남자', 'injoon', 'hyunsu', 'gookmin', 'bongjin', 'jimin',
-                'min', 'hyun', 'joon', 'inhyeok', 'gildong', 'wavenet-c', 'wavenet-d', 'neural2-c'
-            ];
             const femaleTokens = [
-                'female', '여성', '여자', 'sunhi', 'jiyeon', 'yuna', 'seoyeon', 'sora',
-                'heami', 'narae', 'wavenet-a', 'wavenet-b', 'neural2-a', 'neural2-b'
+                'female', '여성', '여자',
+                'sunhi', 'jiyeon', 'yuna', 'seoyeon', 'sora', 'heami', 'narae',
+                'jimin', 'seohyeon', 'yujin', 'soonbok', 'google 한국의',
+                'wavenet-a', 'wavenet-b', 'standard-a', 'standard-b', 'neural2-a', 'neural2-b'
+            ];
+            const maleTokens = [
+                'male', '남성', '남자',
+                'injoon', 'hyunsu', 'bongjin', 'gookmin', 'inhyeok', 'gildong',
+                'minsu', 'jaemin', 'jinho', 'seojun',
+                'wavenet-c', 'wavenet-d', 'standard-c', 'standard-d', 'neural2-c'
             ];
 
-            const males = koVoices.filter(v => maleTokens.some(t => (v.name || '').toLowerCase().includes(t)));
-            const females = koVoices.filter(v => femaleTokens.some(t => (v.name || '').toLowerCase().includes(t)));
+            const isFemaleVoice = (v) => femaleTokens.some(t => (v.name || '').toLowerCase().includes(t));
+            const isMaleVoice = (v) => !isFemaleVoice(v) && maleTokens.some(t => (v.name || '').toLowerCase().includes(t));
+
+            const males = koVoices.filter(isMaleVoice);
+            const females = koVoices.filter(isFemaleVoice);
+
+            males.sort((a, b) => {
+                const score = (v) => {
+                    const n = (v.name || '').toLowerCase();
+                    if (n.includes('injoon')) return 0;
+                    if (n.includes('hyunsu')) return 1;
+                    if (n.includes('gookmin')) return 2;
+                    if (n.includes('bongjin')) return 3;
+                    return 4;
+                };
+                return score(a) - score(b);
+            });
 
             if (gender === 'male') {
-                if (males.length > 0) return males[seatIndex % males.length];
-                const nonFemale = koVoices.filter(v => !femaleTokens.some(t => (v.name || '').toLowerCase().includes(t)));
-                if (nonFemale.length > 0) return nonFemale[seatIndex % nonFemale.length];
-                return koVoices[0];
+                if (males.length > 0) return { voice: males[seatIndex % males.length], matchedGender: true };
+                const nonFemale = koVoices.filter(v => !isFemaleVoice(v));
+                if (nonFemale.length > 0) return { voice: nonFemale[seatIndex % nonFemale.length], matchedGender: false };
+                return { voice: koVoices[0], matchedGender: false };
             } else {
-                if (females.length > 0) return females[seatIndex % females.length];
-                const nonMale = koVoices.filter(v => !maleTokens.some(t => (v.name || '').toLowerCase().includes(t)));
-                if (nonMale.length > 0) return nonMale[seatIndex % nonMale.length];
-                return koVoices[koVoices.length - 1];
+                if (females.length > 0) return { voice: females[seatIndex % females.length], matchedGender: true };
+                const nonMale = koVoices.filter(v => !isMaleVoice(v));
+                if (nonMale.length > 0) return { voice: nonMale[seatIndex % nonMale.length], matchedGender: false };
+                return { voice: koVoices[koVoices.length - 1], matchedGender: false };
             }
         }
 
         function speakNaturalText(text, options = {}) {
             if (!('speechSynthesis' in window) || !text) {
                 if (options.onDone) options.onDone();
-                return;
+                return { matchedGender: false };
             }
 
             const token = ++activeSpeechToken;
@@ -881,10 +1016,13 @@
                 onDone = null
             } = options;
 
-            // 남성 음성이 따로 없을 경우에도 확실히 남성 톤으로 들리도록 피치를 낮춤
+            const { voice, matchedGender } = pickGenderKoreanVoice(gender, seatIndex);
+
             const pitch = gender === 'male'
-                ? Math.max(0.55, Math.min(0.76, 0.65 + (seatIndex % 3) * 0.04))
-                : Math.max(1.05, Math.min(1.32, 1.12 + (seatIndex % 3) * 0.05));
+                ? (matchedGender
+                    ? Math.max(0.92, Math.min(1.02, 0.96 + (seatIndex % 3) * 0.03))
+                    : 0.55)
+                : Math.max(1.05, Math.min(1.28, 1.12 + (seatIndex % 3) * 0.04));
 
             const cleanText = String(text).replace(/\n+/g, ' ');
             const chunks = cleanText
@@ -894,11 +1032,10 @@
 
             if (chunks.length === 0) {
                 if (token === activeSpeechToken && onDone) onDone();
-                return;
+                return { matchedGender };
             }
 
             let idx = 0;
-            const voice = pickGenderKoreanVoice(gender, seatIndex);
 
             const step = () => {
                 if (token !== activeSpeechToken) return;
@@ -929,6 +1066,7 @@
             };
 
             voiceSequenceTimer = setTimeout(step, 60);
+            return { matchedGender };
         }
 
         function buildLeoBriefingScript() {
@@ -937,7 +1075,7 @@
             const classSummary = classes.join(', ');
 
             const deptLines = departments.map(d => {
-                const deptReps = reports.filter(r => r.deptId === d.id);
+                const deptReps = getAllReports().filter(r => r.deptId === d.id);
                 if (deptReps.length === 0) return `${d.name}은 현재 등록된 보고가 없습니다.`;
                 const latest = deptReps[0];
                 const cleanContent = String(latest.content || '').replace(/\n+/g, ' ');
@@ -947,12 +1085,18 @@
             return `지남 원장님, 안녕하십니까. 남성 비서 레오입니다. 오늘 ${todayStr}입니다. 학사운영팀 시간표 기준 오늘 수업은 ${classSummary} 예정되어 있습니다. 전 부서 보고 내용을 정리해 드리면, ${deptLines.join(' ')} 이상입니다.`;
         }
 
-        function playSecretaryBriefing(force = true) {
+        function playSecretaryBriefing(force = false) {
             if (!isPortalUnlocked) return;
+            if (!force) return;
+            hasAutoSpokenOnEntry = true;
             stopVoiceSpeech();
             const script = buildLeoBriefingScript();
-            speakNaturalText(script, { gender: 'male', seatIndex: 0, rate: 0.96 });
-            showToast('🤵 남자 비서 레오가 오늘 수업과 전 부서 보고를 음성으로 안내합니다.');
+            const result = speakNaturalText(script, { gender: 'male', seatIndex: 0, rate: 0.96 });
+            if (result && !result.matchedGender) {
+                showToast('🤵 레오 브리핑 시작 (현재 브라우저에 한국어 남성 음성이 없어 낮은 톤으로 재생합니다. Edge에서는 남성 음성이 지원됩니다.)');
+            } else {
+                showToast('🤵 남자 비서 레오가 오늘 수업과 전 부서 보고를 음성으로 안내합니다.');
+            }
         }
 
         function requestSecretaryAuth() {
@@ -1015,7 +1159,7 @@
             const classes = getTodayClassesFromAcademicDept();
 
             const deptCardsHtml = departments.map(d => {
-                const deptReps = reports.filter(r => r.deptId === d.id);
+                const deptReps = getAllReports().filter(r => r.deptId === d.id);
                 const itemsHtml = deptReps.length
                     ? deptReps.map(r => `
                         <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
@@ -1080,7 +1224,7 @@
             ];
 
             departments.forEach((d, idx) => {
-                const deptReps = reports.filter(r => r.deptId === d.id);
+                const deptReps = getAllReports().filter(r => r.deptId === d.id);
                 const latestMsg = deptReps.length > 0
                     ? deptReps.map(r => `${r.type}: ${String(r.content || '').replace(/\n+/g, ' ')}`).join(' / ')
                     : `${d.name} 아침 준비 사항입니다. 오늘 수업 및 업무 일정에 차질 없도록 준비했습니다.`;
@@ -1381,9 +1525,10 @@
 
         function renderReportList() {
             const container = document.getElementById('report-list-container');
+            const allReports = getAllReports().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
             const list = currentReportFilterDeptId === 'ALL'
-                ? reports
-                : reports.filter(r => r.deptId === currentReportFilterDeptId);
+                ? allReports
+                : allReports.filter(r => r.deptId === currentReportFilterDeptId);
 
             if (list.length === 0) {
                 container.innerHTML = `<div class="text-center py-6 text-slate-400">등록된 보고가 없습니다.</div>`;
@@ -1395,14 +1540,15 @@
                 return `
                     <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
                         <div class="flex justify-between items-center">
-                            <span class="font-bold text-indigo-600 dark:text-indigo-400">${dept ? dept.name : ''} · ${rep.manager} (${rep.type})</span>
+                            <span class="font-bold text-indigo-600 dark:text-indigo-400">${dept ? dept.name : ''} · ${rep.manager} (${rep.type}) ${rep.automatic ? '<span class="ml-1 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] text-sky-700 dark:bg-sky-950 dark:text-sky-300">자동</span>' : ''}</span>
                             <span class="text-[11px] text-slate-400">${rep.date}</span>
                         </div>
                         <p class="text-slate-700 dark:text-slate-200 whitespace-pre-line">${rep.content}</p>
+                        ${rep.automatic ? `<div class="pt-1 text-[11px] font-semibold text-sky-700 dark:text-sky-300">🔄 Firebase 자동 집계 · 개인정보 미포함</div>` : `
                         <label class="flex items-center space-x-2 pt-1 cursor-pointer">
                             <input type="checkbox" ${rep.checked ? 'checked' : ''} onchange="toggleReportChecked('${rep.id}')">
                             <span class="text-[11px] font-bold ${rep.checked ? 'text-emerald-500' : 'text-amber-500'}">${rep.checked ? '확인 완료' : '미확인'}</span>
-                        </label>
+                        </label>`}
                     </div>
                 `;
             }).join('');
@@ -1436,7 +1582,8 @@
                 const displayDeptName = isEn ? (dept.engName ? dept.engName.replace(/[()]/g, '') : dept.name) : dept.name;
                 const displaySubName = isEn ? dept.name : (dept.engName || '');
                 const displayManager = isEn ? (dept.engManager || dept.manager) : dept.manager;
-                const pendingCount = reports.filter(r => r.deptId === dept.id && !r.checked).length;
+                const pendingCount = reports.filter(r => r.deptId === dept.id && !r.checked).length
+                    + (window.automatedTeamReports || []).filter(r => r.deptId === dept.id).length;
 
                 const teamsHtml = dept.teams.map((team, tIdx) => {
                     const tName = isEn ? (team.engName || team.name) : team.name;
@@ -1446,6 +1593,7 @@
                                     class="flex-1 text-left py-2 px-2.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition flex items-center space-x-2 min-w-0">
                                 <span class="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0"></span>
                                 <span class="text-xs font-medium truncate">${tName}</span>
+                                ${team.id === 't11' && homeworkMissingDeadlinePassed ? `<span class="shrink-0 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white" aria-label="오늘 숙제 미이행 학생 ${homeworkMissingCount}명">${homeworkMissingCount}</span>` : ''}
                             </button>
                             ${isEditMode ? `
                                 <div class="flex items-center space-x-0.5 ml-1 shrink-0">
@@ -1847,7 +1995,7 @@
         }
 
         function updateUnreadBadge() {
-            const unread = reports.filter(r => !r.checked).length;
+            const unread = reports.filter(r => !r.checked).length + (window.automatedTeamReports || []).length;
             const badge = document.getElementById('total-unread-badge');
             if (!badge) return;
             if (unread > 0) {
