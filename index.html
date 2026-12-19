@@ -442,8 +442,8 @@
         let auth = null;
         let currentCloudUser = null;
         let cloudTimetableCache = {};
-        let homeworkMissingCount = 0;
-        let homeworkMissingDeadlinePassed = false;
+        window.homeworkMissingCount = 0;
+        window.homeworkMissingDeadlinePassed = false;
         let homeworkMissingSnapshotUnsub = null;
         let homeworkMissingSnapshotDate = '';
         window.automatedTeamReports = [];
@@ -533,14 +533,14 @@
 
         function refreshHomeworkMissingBadge() {
             const { date, hour } = seoulDateTimeParts();
-            homeworkMissingDeadlinePassed = hour >= 23;
+            window.homeworkMissingDeadlinePassed = hour >= 23;
             if (homeworkMissingSnapshotDate !== date && db) {
                 if (homeworkMissingSnapshotUnsub) homeworkMissingSnapshotUnsub();
                 homeworkMissingSnapshotDate = date;
-                homeworkMissingCount = 0;
+                window.homeworkMissingCount = 0;
                 homeworkMissingSnapshotUnsub = onSnapshot(doc(db, 'homeworkNonCompliance', date), snap => {
                     const data = snap.exists() ? snap.data() : {};
-                    homeworkMissingCount = Object.keys(data.students || {}).length;
+                    window.homeworkMissingCount = Object.keys(data.students || {}).length;
                     renderDepartments();
                 }, error => console.error('숙제 미이행 현황 동기화 오류:', error));
             }
@@ -1593,7 +1593,7 @@
                                     class="flex-1 text-left py-2 px-2.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition flex items-center space-x-2 min-w-0">
                                 <span class="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0"></span>
                                 <span class="text-xs font-medium truncate">${tName}</span>
-                                ${team.id === 't11' && homeworkMissingDeadlinePassed ? `<span class="shrink-0 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white" aria-label="오늘 숙제 미이행 학생 ${homeworkMissingCount}명">${homeworkMissingCount}</span>` : ''}
+                                ${team.id === 't11' && window.homeworkMissingDeadlinePassed ? `<span class="shrink-0 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white" aria-label="오늘 숙제 미이행 학생 ${window.homeworkMissingCount}명">${window.homeworkMissingCount}</span>` : ''}
                             </button>
                             ${isEditMode ? `
                                 <div class="flex items-center space-x-0.5 ml-1 shrink-0">
