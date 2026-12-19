@@ -616,7 +616,7 @@
                                     return t;
                                 }) : [];
                                 if (d.id === 'dept2' && !fixedTeams.some(t => t.id === 't11')) {
-                                    fixedTeams.push({ id: 't11', name: '숙제 미이행 학생관리', engName: 'Missing Homework Management', url: 'https://realtorgi.github.io/homework-missing' });
+                    fixedTeams.push({ id: 't11', name: '숙제 미이행 학생관리', engName: 'Missing Homework Management', url: 'https://realtorgi.github.io/SEA/homework-missing/' });
                                     needsCloudUrlFix = true;
                                 }
                                 return { ...d, teams: fixedTeams, gender: d.gender || (def ? def.gender : 'female') };
@@ -790,7 +790,7 @@
                 avatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&q=80&w=200',
                 teams: [
                     { id: 't4', name: '숙제 관리', engName: 'Homework Tracking', url: 'https://realtorgi.github.io/homework' },
-                    { id: 't11', name: '숙제 미이행 학생관리', engName: 'Missing Homework Management', url: 'https://realtorgi.github.io/homework-missing' }
+                    { id: 't11', name: '숙제 미이행 학생관리', engName: 'Missing Homework Management', url: 'https://realtorgi.github.io/SEA/homework-missing/' }
                 ]
             },
             {

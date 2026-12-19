@@ -1,0 +1,31 @@
+name: Nightly portal reports
+
+on:
+  schedule:
+    # 23:07 Asia/Seoul (GitHub cron uses UTC).
+    - cron: '7 14 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-portal-reports
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install report runner
+        working-directory: functions
+        run: npm install --no-audit --no-fund
+      - name: Publish nightly reports to Firestore
+        working-directory: functions
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: node index.js

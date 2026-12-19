@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seattle English Academy - 숙제 미이행 학생관리</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>body{font-family:'Noto Sans KR',sans-serif;word-break:keep-all}button{transition:all .15s ease}</style>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-800">
+  <header class="bg-slate-950 text-white shadow-lg">
+    <div class="max-w-6xl mx-auto px-4 py-5 flex flex-wrap items-center justify-between gap-3">
+      <div><a href="https://realtorgi.github.io/SEA/" class="text-xs text-indigo-300 hover:text-white">← 통합 관리 포털</a><h1 class="mt-1 text-xl sm:text-2xl font-black">📋 숙제 미이행 학생관리</h1><p class="text-xs text-slate-400 mt-1">매일 밤 11시 기준 · 오늘 숙제 체크 기록을 실시간 확인합니다</p></div>
+      <div class="flex items-center gap-2"><span id="syncBadge" class="rounded-full bg-amber-500/15 border border-amber-400/30 px-3 py-1.5 text-xs font-bold text-amber-200">Firebase 연결 중</span><button id="todayBtn" class="rounded-xl bg-indigo-500 px-4 py-2 text-xs font-bold hover:bg-indigo-400">오늘</button></div>
+    </div>
+  </header>
+  <main class="max-w-6xl mx-auto px-4 py-5 sm:py-8 space-y-5">
+    <section class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div class="rounded-2xl bg-white p-4 shadow-sm border border-slate-200"><p class="text-xs font-bold text-slate-500">조회 날짜</p><input id="datePicker" type="date" class="mt-2 w-full rounded-xl border border-slate-300 p-3 text-sm font-bold"></div>
+      <div class="rounded-2xl bg-white p-4 shadow-sm border border-slate-200"><p class="text-xs font-bold text-slate-500">마감 판정</p><p id="deadlineStatus" class="mt-2 text-sm font-extrabold text-indigo-700">오후 11:00에 오늘 기록을 확정합니다</p></div>
+      <div class="rounded-2xl bg-white p-4 shadow-sm border border-slate-200"><p class="text-xs font-bold text-slate-500">미이행 학생</p><p class="mt-2"><strong id="missCount" class="text-2xl font-black text-rose-600">—</strong><span class="ml-2 text-xs text-slate-500">명</span></p></div>
+    </section>
+    <section class="rounded-2xl border border-indigo-100 bg-indigo-50 p-4 sm:p-5">
+      <div class="flex gap-3"><span class="text-xl">ℹ️</span><div class="space-y-1 text-xs leading-relaxed text-indigo-950"><p class="font-extrabold">판정 기준</p><p>초등부는 오늘 배정된 숙제 중 완료 표시가 하나도 없는 학생, 중·고등부는 주간 숙제 항목에 완료 표시가 하나도 없는 학생을 미이행 대상으로 기록합니다. 기록은 11시 이후 확정되며, 그 전에 열면 현재 상태를 미리 볼 수 있습니다.</p><p class="text-indigo-800">학생별 상세 버튼에서 숙제 내용과 완료 상태를 확인하고 이행 안내 문구를 복사할 수 있습니다.</p></div></div>
+    </section>
+    <section class="rounded-2xl bg-white p-4 sm:p-6 shadow-sm border border-slate-200">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4"><div><h2 class="font-black text-lg">미이행 학생 목록</h2><p id="listCaption" class="mt-1 text-xs text-slate-500">Firebase에서 명단과 숙제 체크를 불러옵니다.</p></div><select id="gradeFilter" class="rounded-xl border border-slate-300 bg-white p-2.5 text-xs font-bold"><option value="all">전체 학년</option></select></div>
+      <div id="studentList" class="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-4"><div class="col-span-full rounded-xl bg-slate-50 p-8 text-center text-sm text-slate-500">Firebase 연결을 기다리는 중입니다…</div></div>
+    </section>
+    <p class="px-1 text-[11px] leading-relaxed text-slate-500">알림 문구는 복사하여 문자·카카오톡으로 직접 전달할 수 있습니다. 자동 발송은 연락처와 발송 서비스가 연결된 뒤 추가할 수 있습니다.</p>
+  </main>
+  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 p-3 sm:p-6 flex items-center justify-center"><div class="max-h-[90vh] w-full max-w-2xl overflow-auto rounded-2xl bg-white p-5 shadow-2xl"><div class="flex items-start justify-between gap-3"><div><p id="detailGrade" class="text-xs font-bold text-indigo-600"></p><h2 id="detailName" class="text-xl font-black"></h2><p id="detailMeta" class="mt-1 text-xs text-slate-500"></p></div><button id="closeModal" class="rounded-lg bg-slate-100 px-3 py-1 text-xl">×</button></div><div id="detailItems" class="mt-4 space-y-2"></div><div class="mt-4 space-y-2"><textarea id="messageText" rows="3" class="w-full rounded-xl border border-slate-300 p-3 text-sm"></textarea><button id="copyMessage" class="w-full rounded-xl bg-indigo-600 py-3 text-sm font-bold text-white hover:bg-indigo-500">안내 문구 복사</button><p id="copyStatus" class="text-center text-xs text-emerald-700"></p></div></div></div>
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+    import { getFirestore, doc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+
+    const firebaseConfig = { apiKey:'AIzaSyDJDQcwOb8K99E1m03YvvaTh_d549nkYrY', authDomain:'seattlegi.firebaseapp.com', projectId:'seattlegi', storageBucket:'seattlegi.firebasestorage.app', messagingSenderId:'235459471260', appId:'1:235459471260:web:68c88e054969e020330a59' };
+    const app = initializeApp(firebaseConfig, 'sea-homework-missing');
+    const db = getFirestore(app);
+    const grades = ['초5','초6','중1','중2','중3','고1','고2','고3'];
+    const initialRoster = Object.fromEntries(grades.map(grade=>[grade,[]]));
+    const subjects = [{key:'Reading',label:'Reading'},{key:'Listening',label:'Listening'},{key:'Grammar',label:'Grammar'},{key:'Voca',label:'Voca'},{key:'Etc',label:'기타'}];
+    const dayKeys = ['Sat','Sun','Mon','Tue','Wed','Thu','Fri'];
+    const dayKo = ['일','월','화','수','목','금','토'];
+    const state = { roster:initialRoster, assignments:{}, progress:{}, self:{}, listeners:[], records:{}, finalized:false, selectedDate:localDateKey(new Date()) };
+    const el = id => document.getElementById(id);
+    function localDateKey(date){ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);const part=key=>parts.find(item=>item.type===key).value;return `${part('year')}-${part('month')}-${part('day')}`; }
+    function weekSatKey(dateStr){ const d=new Date(`${dateStr}T12:00:00Z`); const offset=(d.getUTCDay()+1)%7; d.setUTCDate(d.getUTCDate()-offset); return d.toISOString().slice(0,10); }
+    function isSecondary(grade){ return grade.startsWith('중') || grade.startsWith('고'); }
+    function timeIsPastDeadline(dateStr){ if(dateStr<localDateKey(new Date())) return true; if(dateStr>localDateKey(new Date())) return false; const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',hourCycle:'h23'}).format(new Date()));return hour>=23; }
+    function setSync(label, cls){ el('syncBadge').textContent=label; el('syncBadge').className=`rounded-full border px-3 py-1.5 text-xs font-bold ${cls}`; }
+    function setRoster(data){ const normalized={}; grades.forEach(g=>normalized[g]=Array.isArray(data?.[g])?data[g]:[]); state.roster=normalized; fillGradeFilter(); subscribeStudentData(); render(); }
+    function stopStudentListeners(){ state.listeners.forEach(unsub=>unsub()); state.listeners=[]; }
+    function subscribeStudentData(){
+      stopStudentListeners(); state.assignments={}; state.progress={}; state.self={};
+      const selected=state.selectedDate, sat=weekSatKey(selected), dow=new Date(`${selected}T12:00:00Z`).getUTCDay(), dayKey=dayKeys[(dow+1)%7];
+      const classes=grades.filter(g=>state.roster[g].length);
+      classes.forEach(grade=>{
+        const students=state.roster[grade];
+        if(!isSecondary(grade)){
+          const assignmentRef=doc(db,'assignments',`${grade}_${sat}`);
+          state.listeners.push(onSnapshot(assignmentRef,snap=>{state.assignments[grade]=snap.exists()?(snap.data()[dayKey]||[]):[]; render();},()=>setSync('동기화 오류','bg-rose-100 border-rose-300 text-rose-700')));
+        }
+        students.forEach(student=>{
+          const collection=isSecondary(grade)?'selfHomework':'progress';
+          const ref=doc(db,collection,`${grade}_${student}_${sat}`);
+          state.listeners.push(onSnapshot(ref,snap=>{const key=`${grade}|${student}`;state[isSecondary(grade)?'self':'progress'][key]=snap.exists()?snap.data():{};render();},()=>setSync('동기화 오류','bg-rose-100 border-rose-300 text-rose-700')));
+        });
+      });
+      const recordRef=doc(db,'homeworkNonCompliance',selected);
+      state.listeners.push(onSnapshot(recordRef,snap=>{state.records=snap.exists()?(snap.data().students||{}):{};state.finalized=snap.exists()&&snap.data().finalized===true;render();},()=>{}));
+      setSync('Firebase 실시간 연결','bg-emerald-100 border-emerald-300 text-emerald-800');
+    }
+    function getHomework(grade,student){
+      const key=`${grade}|${student}`;
+      if(isSecondary(grade)){
+        const data=state.self[key]||{};
+        return subjects.map(s=>({label:s.label,text:data[s.key]?.text||'',done:!!data[s.key]?.done})).filter(item=>item.text.trim()||item.done);
+      }
+      const items=state.assignments[grade]||[], data=state.progress[key]||{}, dow=new Date(`${state.selectedDate}T12:00:00Z`).getUTCDay(), dayKey=dayKeys[(dow+1)%7];
+      return items.map((text,index)=>({label:`${index+1}번`,text,done:!!data[`${dayKey}_${index}`]}));
+    }
+    function getStudents(){
+      const result=[];
+      grades.forEach(grade=>(state.roster[grade]||[]).forEach(student=>{
+        const items=getHomework(grade,student);
+        if(!items.length) return;
+        const done=items.filter(i=>i.done).length;
+        const record=state.records[`${grade}|${student}`];
+        const historical=state.selectedDate<localDateKey(new Date());
+        const isLate= timeIsPastDeadline(state.selectedDate);
+        if(record || (!historical&&isLate&&!done)) result.push({grade,student,items,done,total:items.length,record});
+      }));
+      return result;
+    }
+    function esc(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+    function render(){
+      const date=new Date(`${state.selectedDate}T12:00:00Z`), late=timeIsPastDeadline(state.selectedDate);
+      el('deadlineStatus').textContent=state.selectedDate<localDateKey(new Date())?(state.finalized?'해당 날짜의 확정 기록':'해당 날짜의 확정 기록 없음'):late?(state.finalized?'11:00 PM 마감 판정 완료':'11:00 PM 마감 판정 중'):'오늘 밤 11:00에 미이행 기록을 확정합니다';
+      const list=getStudents(); el('missCount').textContent=String(list.length);
+      el('listCaption').textContent=`${date.getFullYear()}년 ${date.getMonth()+1}월 ${date.getDate()}일 (${dayKo[date.getDay()]}) · ${state.selectedDate<localDateKey(new Date())?'저장된 확정 기록':late?'마감 후 미이행 기록':'현재 완료 표시 0개인 학생 미리보기'}`;
+      const filter=el('gradeFilter').value; const filtered=list.filter(s=>filter==='all'||s.grade===filter);
+      el('studentList').innerHTML=filtered.length?filtered.map(s=>`<article class="rounded-2xl border ${late?'border-rose-200 bg-rose-50/60':'border-amber-200 bg-amber-50/50'} p-4"><div class="flex items-start justify-between gap-3"><div><span class="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600">${esc(s.grade)}</span><h3 class="mt-2 text-lg font-black">${esc(s.student)}</h3><p class="mt-1 text-xs text-slate-600">완료 ${s.done}/${s.total} · ${late?'숙제 미이행':'마감 전 미리보기'}</p></div><button data-detail="${esc(s.grade)}|${esc(s.student)}" class="shrink-0 rounded-xl bg-slate-900 px-3 py-2.5 text-xs font-bold text-white hover:bg-slate-700">상세 보기 →</button></div></article>`).join(''):`<div class="col-span-full rounded-xl bg-slate-50 p-8 text-center"><p class="font-bold text-slate-700">${late?'미이행 학생이 없습니다.':'오늘 등록된 숙제 중 미완료 학생이 없습니다.'}</p><p class="mt-1 text-xs text-slate-500">숙제가 배정되지 않은 학년은 판정에서 제외됩니다.</p></div>`;
+      el('studentList').querySelectorAll('[data-detail]').forEach(btn=>btn.addEventListener('click',()=>openDetail(btn.dataset.detail)));
+    }
+    function openDetail(key){
+      const [grade,student]=key.split('|'), entry=getStudents().find(s=>s.grade===grade&&s.student===student);if(!entry)return;
+      el('detailGrade').textContent=`${grade} · ${state.selectedDate}`;el('detailName').textContent=student;el('detailMeta').textContent=`완료 ${entry.done}/${entry.total} · 11PM 기준 미이행 기록`;
+      el('detailItems').innerHTML=entry.items.map(i=>`<div class="rounded-xl border ${i.done?'border-emerald-200 bg-emerald-50':'border-rose-200 bg-rose-50'} p-3"><div class="flex justify-between gap-3"><span class="text-xs font-extrabold">${esc(i.label)}</span><span class="text-xs font-black ${i.done?'text-emerald-700':'text-rose-700'}">${i.done?'O 완료':'X 미완료'}</span></div><p class="mt-1 whitespace-pre-wrap text-sm text-slate-700">${esc(i.text)||'<span class="text-slate-400">내용 없음</span>'}</p></div>`).join('');
+      el('messageText').value=`${student} 학생, 안녕하세요. 오늘(${state.selectedDate}) 숙제 완료 표시가 확인되지 않았어요. 숙제를 마쳤다면 체크해 주고, 어려움이 있었다면 선생님께 알려주세요. 내일부터는 숙제를 잊지 않고 챙겨 봅시다!`;
+      el('copyStatus').textContent='';el('detailModal').classList.remove('hidden');
+    }
+    function fillGradeFilter(){const select=el('gradeFilter'),keep=select.value;select.innerHTML='<option value="all">전체 학년</option>'+grades.map(g=>`<option value="${g}">${g}</option>`).join('');select.value=keep||'all';}
+    function setDate(value){state.selectedDate=value;el('datePicker').value=value;subscribeStudentData();}
+    el('datePicker').value=state.selectedDate;el('datePicker').addEventListener('change',e=>setDate(e.target.value||localDateKey(new Date())));el('todayBtn').addEventListener('click',()=>setDate(localDateKey(new Date())));el('gradeFilter').addEventListener('change',render);el('closeModal').addEventListener('click',()=>el('detailModal').classList.add('hidden'));el('detailModal').addEventListener('click',e=>{if(e.target===el('detailModal'))el('detailModal').classList.add('hidden');});el('copyMessage').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(el('messageText').value);el('copyStatus').textContent='안내 문구를 복사했습니다.';}catch(e){el('messageText').select();document.execCommand('copy');el('copyStatus').textContent='안내 문구를 복사했습니다.';}});
+    onSnapshot(doc(db,'settings','classData'),snap=>setRoster(snap.exists()?snap.data():initialRoster),()=>{setSync('명단 동기화 오류','bg-rose-100 border-rose-300 text-rose-700');setRoster(initialRoster);});
+    setInterval(()=>{const today=localDateKey(new Date());if(today!==state.selectedDate)setDate(today);else render();},30000);
+  </script>
+</body>
+</html>
