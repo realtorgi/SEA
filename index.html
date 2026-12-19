@@ -619,6 +619,16 @@
                     fixedTeams.push({ id: 't11', name: '숙제 미이행 학생관리', engName: 'Missing Homework Management', url: 'https://realtorgi.github.io/SEA/homework-missing/' });
                                     needsCloudUrlFix = true;
                                 }
+                                const restoredApps = {
+                                    dept4: { id: 't12', name: '오답노트 작성', engName: 'Wrong Answer Notes', url: 'https://realtorgi.github.io/wronganswernote' },
+                                    dept6: { id: 't13', name: '학원입학대기생관리', engName: 'Enrollment Waitlist', url: 'https://realtorgi.github.io/waitinglist' },
+                                    dept5: { id: 't14', name: '현 학원선생님들', engName: 'Current Teachers', url: 'https://realtorgi.github.io/teachers' }
+                                };
+                                const restoredApp = restoredApps[d.id];
+                                if (restoredApp && !fixedTeams.some(t => t.id === restoredApp.id || t.name === restoredApp.name)) {
+                                    fixedTeams.push(restoredApp);
+                                    needsCloudUrlFix = true;
+                                }
                                 return { ...d, teams: fixedTeams, gender: d.gender || (def ? def.gender : 'female') };
                             });
                         }
@@ -818,7 +828,8 @@
                 avatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&q=80&w=200',
                 teams: [
                     { id: 't7', name: '내신대비', engName: 'School Exam Prep', url: 'https://realtorgi.github.io/testprep' },
-                    { id: 't10', name: '내신 변형 문제', engName: 'Modified Exam Questions', url: '' }
+                    { id: 't10', name: '내신 변형 문제', engName: 'Modified Exam Questions', url: '' },
+                    { id: 't12', name: '오답노트 작성', engName: 'Wrong Answer Notes', url: 'https://realtorgi.github.io/wronganswernote' }
                 ]
             },
             {
@@ -831,7 +842,8 @@
                 bannerColor: 'bg-[#C05621]',
                 avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&q=80&w=200',
                 teams: [
-                    { id: 't9', name: '상담 일지 관리', engName: 'Consultation Records', url: 'https://realtorgi.github.io/interview' }
+                    { id: 't9', name: '상담 일지 관리', engName: 'Consultation Records', url: 'https://realtorgi.github.io/interview' },
+                    { id: 't13', name: '학원입학대기생관리', engName: 'Enrollment Waitlist', url: 'https://realtorgi.github.io/waitinglist' }
                 ]
             },
             {
@@ -844,7 +856,8 @@
                 bannerColor: 'bg-[#9B4D59]',
                 avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=200',
                 teams: [
-                    { id: 't8', name: '급여 관리', engName: 'Payroll & Settlement', url: 'https://realtorgi.github.io/payroll' }
+                    { id: 't8', name: '급여 관리', engName: 'Payroll & Settlement', url: 'https://realtorgi.github.io/payroll' },
+                    { id: 't14', name: '현 학원선생님들', engName: 'Current Teachers', url: 'https://realtorgi.github.io/teachers' }
                 ]
             }
         ];
