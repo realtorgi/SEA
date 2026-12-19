@@ -21,10 +21,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check Firebase credential
+        id: firebase-auth
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Add FIREBASE_SERVICE_ACCOUNT_JSON in repository Actions secrets to enable publishing."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Install report runner
+        if: steps.firebase-auth.outputs.configured == 'true'
         working-directory: functions
         run: npm install --no-audit --no-fund
       - name: Publish nightly reports to Firestore
+        if: steps.firebase-auth.outputs.configured == 'true'
         working-directory: functions
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
