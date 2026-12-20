@@ -481,7 +481,7 @@
             teamReportProjects.forEach(project => {
                 project.reportIds.forEach(deptId => {
                     const reportId = `auto_${today}_${deptId}_${project.projectId}`;
-                    const path = ['artifacts', 'sea-portal-default', 'public', 'data', 'sea_portal', 'teamDailyReports', reportId];
+                    const path = ['artifacts', 'sea-portal-default', 'public', 'data', 'teamDailyReports', reportId];
                     const reportRef = doc(db, ...path);
                     if (project.projectId === 'seattlegi') {
                         teamReportListeners.push(onSnapshot(reportRef, snap => {
@@ -508,7 +508,7 @@
                     }
                     project.reportIds.forEach(deptId => {
                         const reportId = `auto_${today}_${deptId}_${project.projectId}`;
-                        const path = ['artifacts', 'sea-portal-default', 'public', 'data', 'sea_portal', 'teamDailyReports', reportId];
+                        const path = ['artifacts', 'sea-portal-default', 'public', 'data', 'teamDailyReports', reportId];
                         teamReportListeners.push(onSnapshot(doc(reportDb, ...path), snap => {
                             if (snap.exists()) reportsByKey[reportId] = { ...snap.data(), reportSourceId: project.id };
                             else delete reportsByKey[reportId];
