@@ -20,7 +20,7 @@
 
         const CEO_GITHUB_PHOTO_URL = "https://raw.githubusercontent.com/realtorgi/SEA/main/Gi.jpg";
         const FALLBACK_CEO_AVATAR = "https://placehold.co/200x200/1e293b/ffffff?text=Director+Gi+Nam";
-        const FALLBACK_LEO_AVATAR = "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=200";
+        const FALLBACK_SECRETARY_AVATAR = "https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?auto=format&fit=crop&q=80&w=200";
 
         function handleCeoImgError(imgEl) {
             if (imgEl && imgEl.src !== FALLBACK_CEO_AVATAR) {
@@ -152,13 +152,13 @@
         </div>
 
         <div class="flex items-center space-x-1.5 sm:space-x-2.5 overflow-x-auto no-scrollbar">
-            <button onclick="playSecretaryBriefing(true)" title="남자 비서 레오 음성 브리핑" class="hidden sm:flex items-center space-x-1 text-xs bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 px-2.5 py-1.5 rounded-lg font-bold border border-sky-200 dark:border-sky-700/60 transition shrink-0">
+            <button onclick="playSecretaryBriefing(true)" title="여성 비서 레오 음성 브리핑" class="hidden sm:flex items-center space-x-1 text-xs bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 px-2.5 py-1.5 rounded-lg font-bold border border-sky-200 dark:border-sky-700/60 transition shrink-0">
                 <span>🎧</span>
                 <span>레오 브리핑</span>
             </button>
 
             <button onclick="requestSecretaryAuth()" title="비밀번호 인증 후 비서 노트 확인" class="flex items-center space-x-1 text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-2.5 py-1.5 rounded-lg font-bold border border-slate-200 dark:border-slate-700 transition shrink-0">
-                <span>🤵</span>
+                <span>👩</span>
                 <span class="hidden lg:inline">비서 노트</span>
             </button>
 
@@ -261,14 +261,14 @@
         </div>
     </div>
 
-    <!-- 모달: 남자 비서 레오 전용 시크릿 노트 -->
+    <!-- 모달: 여성 비서 레오 전용 시크릿 노트 -->
     <div id="secretary-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs">
         <div class="bg-white dark:bg-[#161F33] text-slate-800 dark:text-slate-200 rounded-2xl w-full max-w-2xl max-h-[88vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
             <div class="px-6 py-4 bg-slate-50 dark:bg-[#1C263B] border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
                 <div class="flex items-center space-x-3">
-                    <img id="secretary-modal-avatar" src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=200" onerror="this.src=FALLBACK_CEO_AVATAR" alt="레오 비서" class="w-10 h-10 rounded-full object-cover border border-sky-400">
+                    <img id="secretary-modal-avatar" src="https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?auto=format&fit=crop&q=80&w=200" onerror="this.src=FALLBACK_CEO_AVATAR" alt="레오 비서" class="w-10 h-10 rounded-full object-cover object-top border border-sky-400">
                     <div>
-                        <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">전담 비서 레오 (남성) · 시크릿 브리핑 노트</h3>
+                        <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">전담 비서 레오 (여성) · 시크릿 브리핑 노트</h3>
                         <p class="text-[11px] text-slate-500 dark:text-slate-400" id="secretary-date-label"></p>
                     </div>
                 </div>
@@ -303,7 +303,7 @@
 
                 <div id="active-speaker-card" class="bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/70 rounded-2xl p-4 space-y-2">
                     <div class="flex justify-between items-center">
-                        <span id="speaker-badge" class="font-extrabold text-sm text-indigo-700 dark:text-indigo-300">레오 비서 (남성 · 진행)</span>
+                        <span id="speaker-badge" class="font-extrabold text-sm text-indigo-700 dark:text-indigo-300">레오 비서 (여성 · 진행)</span>
                         <button id="speak-current-btn" onclick="speakSelectedSeat()" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold">🔊 이 자리 음성 듣기</button>
                     </div>
                     <p id="speaker-script" class="text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line"></p>
@@ -328,7 +328,7 @@
             <div class="px-6 py-4 bg-slate-50 dark:bg-[#1C263B] border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
                 <div>
                     <h3 class="text-sm font-extrabold text-slate-900 dark:text-white" id="report-modal-title">업무 보고함</h3>
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400" id="report-modal-subtitle">부서별 보고 등록 및 원장님 결재</p>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400" id="report-modal-subtitle">부서별 보고 확인, 원장님 응답(조치) 및 처리 완료 관리</p>
                 </div>
                 <button onclick="closeReportModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-xl">&times;</button>
             </div>
@@ -347,6 +347,20 @@
                         <button onclick="submitNewReport()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-bold text-xs">보고 등록</button>
                     </div>
                 </div>
+
+                <!-- 미확인 / 처리 완료 내역 전환 탭 -->
+                <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+                    <div class="flex items-center space-x-2">
+                        <button id="report-tab-pending" onclick="setReportViewMode('pending')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition">
+                            미확인 보고 <span id="report-tab-pending-count" class="ml-1 opacity-90">0</span>
+                        </button>
+                        <button id="report-tab-done" onclick="setReportViewMode('done')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition">
+                            처리 완료 내역 <span id="report-tab-done-count" class="ml-1 opacity-80">0</span>
+                        </button>
+                    </div>
+                    <span class="text-[11px] text-slate-400">응답(피드백)은 배지 숫자에 포함되지 않습니다.</span>
+                </div>
+
                 <div id="report-list-container" class="space-y-3"></div>
             </div>
         </div>
@@ -405,11 +419,6 @@
     </div>
 
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { initializeFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-        // 외부 호스팅(GitHub Pages 등)에 고정으로 넣으실 경우 아래 null 대신 { apiKey: "...", ... } 객체를 직접 입력하셔도 됩니다.
         const HARDCODED_FIREBASE_CONFIG = {
             apiKey: "AIzaSyDJDQCw0b8K99E1m03YvvaTh_d549nkYrY",
             authDomain: "seattlegi.firebaseapp.com",
@@ -419,108 +428,60 @@
             appId: "1:235459471260:web:68c88e054969e020330a59"
         };
 
-        function resolveFirebaseConfig() {
-            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-                return JSON.parse(__firebase_config);
-            }
-            if (HARDCODED_FIREBASE_CONFIG) {
-                return HARDCODED_FIREBASE_CONFIG;
-            }
-            try {
-                const saved = window.name && window.name.startsWith('SEA_FB_CFG:')
-                    ? window.name.replace('SEA_FB_CFG:', '')
-                    : null;
-                if (saved) return JSON.parse(saved);
-            } catch (e) {}
-            return null;
-        }
-
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'sea-portal-default';
-        let firebaseConfig = resolveFirebaseConfig();
+        const teamReportProjects = [
+            { id: 'main', projectId: 'seattlegi', config: HARDCODED_FIREBASE_CONFIG, reportIds: ['dept1', 'dept2', 'dept3', 'dept4', 'dept5', 'dept6'] }
+        ];
 
         let db = null;
         let auth = null;
+        let portalFirebaseApp = null;
         let currentCloudUser = null;
         let cloudTimetableCache = {};
-        window.homeworkMissingCount = 0;
-        window.homeworkMissingDeadlinePassed = false;
-        let homeworkMissingSnapshotUnsub = null;
         let homeworkMissingSnapshotDate = '';
-        window.automatedTeamReports = [];
-        const teamReportProjects = [
-            { id: 'seattlegi', projectId: 'seattlegi', config: HARDCODED_FIREBASE_CONFIG, reportIds: ['dept6'] },
-            { id: 'sea-timetable', projectId: 'sea-timetable', config: { apiKey: 'AIzaSyCLLlZm22Z2UPPBhbuT7qd-dmoDJ9Tklas', authDomain: 'sea-timetable.firebaseapp.com', projectId: 'sea-timetable', storageBucket: 'sea-timetable.firebasestorage.app', messagingSenderId: '303251364908', appId: '1:303251364908:web:c9e9d7389c9cc759748589' }, reportIds: ['dept1'] },
-            { id: 'sea-patten', projectId: 'sea-patten', config: { apiKey: 'AIzaSyAWDVumJr03-BKDDrGwr5qVhjwav3j6Ov0', authDomain: 'sea-patten.firebaseapp.com', projectId: 'sea-patten', storageBucket: 'sea-patten.firebasestorage.app', messagingSenderId: '417786307737', appId: '1:417786307737:web:dabf32b578e4e0f59e0408' }, reportIds: ['dept3'] },
-            { id: 'seattle-english-prep', projectId: 'seattle-english-prep', config: { apiKey: 'AIzaSyCEeDxWeHhnyLKDr2IKg3gEDKUVxY25ySc', authDomain: 'seattle-english-prep.firebaseapp.com', projectId: 'seattle-english-prep', storageBucket: 'seattle-english-prep.firebasestorage.app', messagingSenderId: '343351040204', appId: '1:343351040204:web:21650c96f31dd346ae0a69' }, reportIds: ['dept4'] },
-            { id: 'sea-modified', projectId: 'sea-modified', config: { apiKey: 'AIzaSyB3vZHCDCIOZ09kWAOrZFOxowwO4wY2uXw', authDomain: 'sea-modified.firebaseapp.com', projectId: 'sea-modified', storageBucket: 'sea-modified.firebasestorage.app', messagingSenderId: '520643924522', appId: '1:520643924522:web:fa2f1c4d1be2798bd3e953' }, reportIds: ['dept4'] },
-            { id: 'sea-payroll', projectId: 'sea-payroll', config: { apiKey: 'AIzaSyBFGI_PiJtyHGVQKkmwUiWoAaf_0nXHFVk', authDomain: 'sea-payroll.firebaseapp.com', projectId: 'sea-payroll', storageBucket: 'sea-payroll.appspot.com', messagingSenderId: '964376578947', appId: '1:964376578947:web:35ff98f0f254bbc73544b6' }, reportIds: ['dept5'] }
-        ];
-        let teamReportListeners = [];
+        let homeworkMissingSnapshotUnsub = null;
         let teamReportSnapshotDate = '';
-        const teamReportDbs = {};
+        let teamReportListeners = [];
+        let firestoreMod = null;
+        const appId = 'sea-portal-default';
 
-        function getAllReports() {
-            return [...(window.reports || []), ...(window.automatedTeamReports || [])];
+        function safeReadWindowNameConfig() {
+            try {
+                const raw = window.name || '';
+                if (!raw.startsWith('SEA_FB_CFG:')) return null;
+                return JSON.parse(raw.slice('SEA_FB_CFG:'.length));
+            } catch (e) {
+                return null;
+            }
         }
-        window.getAllReports = getAllReports;
+
+        function safeWriteWindowNameConfig(value) {
+            try {
+                window.name = value;
+                return true;
+            } catch (e) {
+                console.warn('window.name 쓰기 제한:', e);
+                return false;
+            }
+        }
+
+        function resolveFirebaseConfig() {
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    return JSON.parse(__firebase_config);
+                }
+            } catch (e) {}
+            if (HARDCODED_FIREBASE_CONFIG) {
+                return HARDCODED_FIREBASE_CONFIG;
+            }
+            return safeReadWindowNameConfig();
+        }
+
+        let firebaseConfig = resolveFirebaseConfig();
 
         function seoulDateKey() {
-            const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
-            const part = key => parts.find(item => item.type === key).value;
-            return `${part('year')}-${part('month')}-${part('day')}`;
-        }
-
-        async function startAutomatedTeamReportListeners() {
-            const today = seoulDateKey();
-            if (teamReportSnapshotDate === today) return;
-            teamReportListeners.forEach(unsubscribe => unsubscribe());
-            teamReportListeners = [];
-            teamReportSnapshotDate = today;
-            const reportsByKey = {};
-
-            teamReportProjects.forEach(project => {
-                project.reportIds.forEach(deptId => {
-                    const reportId = `auto_${today}_${deptId}_${project.projectId}`;
-                    const path = ['artifacts', 'sea-portal-default', 'public', 'data', 'teamDailyReports', reportId];
-                    const reportRef = doc(db, ...path);
-                    if (project.projectId === 'seattlegi') {
-                        teamReportListeners.push(onSnapshot(reportRef, snap => {
-                            if (snap.exists()) reportsByKey[reportId] = { ...snap.data(), reportSourceId: project.id };
-                            else delete reportsByKey[reportId];
-                            window.automatedTeamReports = Object.values(reportsByKey);
-                            window.renderAll?.();
-                            if (!document.getElementById('report-modal').classList.contains('hidden')) window.renderReportList?.();
-                        }, error => console.warn('자동 업무보고 동기화 오류:', project.id, error.code || error.message)));
-                    }
-                });
-            });
-
-            for (const project of teamReportProjects.filter(item => item.projectId !== 'seattlegi')) {
-                try {
-                    let reportDb = teamReportDbs[project.id];
-                    if (!reportDb) {
-                        const app = initializeApp(project.config, `sea-team-reports-${project.id}`);
-                        reportDb = initializeFirestore(app, { experimentalForceLongPolling: true, useFetchStreams: false });
-                        teamReportDbs[project.id] = reportDb;
-                        const auth = getAuth(app);
-                        try { await signInAnonymously(auth); }
-                        catch (authError) { console.warn('익명 인증을 사용할 수 없어 기존 Firestore 규칙으로 연결을 시도합니다:', project.id, authError.code || authError.message); }
-                    }
-                    project.reportIds.forEach(deptId => {
-                        const reportId = `auto_${today}_${deptId}_${project.projectId}`;
-                        const path = ['artifacts', 'sea-portal-default', 'public', 'data', 'teamDailyReports', reportId];
-                        teamReportListeners.push(onSnapshot(doc(reportDb, ...path), snap => {
-                            if (snap.exists()) reportsByKey[reportId] = { ...snap.data(), reportSourceId: project.id };
-                            else delete reportsByKey[reportId];
-                            window.automatedTeamReports = Object.values(reportsByKey);
-                            window.renderAll?.();
-                            if (!document.getElementById('report-modal').classList.contains('hidden')) window.renderReportList?.();
-                        }, error => console.warn('자동 업무보고 동기화 오류:', project.id, error.code || error.message)));
-                    });
-                } catch (error) {
-                    console.warn('자동 업무보고 프로젝트 연결 실패:', project.id, error.code || error.message);
-                }
-            }
+            return new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit'
+            }).format(new Date());
         }
 
         function seoulDateTimeParts() {
@@ -531,20 +492,104 @@
             return { date: `${part('year')}-${part('month')}-${part('day')}`, hour: Number(part('hour')) };
         }
 
+        function isReportVisibleByTime(report) {
+            if (!report) return false;
+            const { date: todayKst, hour: hourKst } = seoulDateTimeParts();
+            if (report.deptId === 'dept2' && report.automatic) {
+                const repDate = String(report.date || '');
+                const isToday = repDate.startsWith(todayKst);
+                if (isToday && hourKst < 23) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function getAllReports() {
+            const metaMap = window.autoReportMeta || {};
+            const autoList = (window.automatedTeamReports || [])
+                .map(rep => {
+                    const key = rep.id || `auto_${rep.deptId}_${rep.reportSourceId || 'src'}_${String(rep.date || '').slice(0, 10)}`;
+                    const meta = metaMap[key] || {};
+                    return {
+                        ...rep,
+                        id: key,
+                        automatic: true,
+                        checked: Boolean(meta.checked),
+                        feedback: typeof meta.feedback === 'string' ? meta.feedback : (rep.feedback || '')
+                    };
+                })
+                .filter(isReportVisibleByTime);
+
+            const manualList = (window.reports || []).filter(isReportVisibleByTime);
+            return [...manualList, ...autoList];
+        }
+        window.getAllReports = getAllReports;
+        if (typeof window.renderAll === 'function') window.renderAll();
+
+        async function startAutomatedTeamReportListeners() {
+            if (!db || !firestoreMod) return;
+            const { doc, onSnapshot } = firestoreMod;
+            const today = seoulDateKey();
+            if (teamReportSnapshotDate === today) return;
+            teamReportListeners.forEach(unsubscribe => {
+                try { unsubscribe(); } catch (e) {}
+            });
+            teamReportListeners = [];
+            teamReportSnapshotDate = today;
+            const reportsByKey = {};
+
+            teamReportProjects.forEach(project => {
+                project.reportIds.forEach(deptId => {
+                    const reportId = `auto_${today}_${deptId}_${project.projectId}`;
+                    const path = ['artifacts', 'sea-portal-default', 'public', 'data', 'sea_portal', 'teamDailyReports', reportId];
+                    const reportRef = doc(db, ...path);
+                    if (project.projectId === 'seattlegi') {
+                        teamReportListeners.push(onSnapshot(reportRef, snap => {
+                            if (snap.exists()) reportsByKey[reportId] = { ...snap.data(), id: reportId, reportSourceId: project.id, automatic: true };
+                            else delete reportsByKey[reportId];
+                            window.automatedTeamReports = Object.values(reportsByKey);
+                            window.renderAll?.();
+                            if (!document.getElementById('report-modal').classList.contains('hidden')) window.renderReportList?.();
+                        }, error => console.warn('자동 업무보고 동기화 오류:', project.id, error.code || error.message)));
+                    }
+                });
+            });
+        }
+
         function refreshHomeworkMissingBadge() {
             const { date, hour } = seoulDateTimeParts();
-            window.homeworkMissingDeadlinePassed = hour >= 23;
-            if (homeworkMissingSnapshotDate !== date && db) {
-                if (homeworkMissingSnapshotUnsub) homeworkMissingSnapshotUnsub();
+            const isPastDeadline = hour >= 23;
+            window.homeworkMissingDeadlinePassed = isPastDeadline;
+            if (!db || !firestoreMod) {
+                window.homeworkMissingCount = 0;
+                window.renderAll?.();
+                return;
+            }
+            if (!isPastDeadline) {
+                window.homeworkMissingCount = 0;
+                window.renderAll?.();
+                return;
+            }
+            if (homeworkMissingSnapshotDate !== date) {
+                if (homeworkMissingSnapshotUnsub) {
+                    try { homeworkMissingSnapshotUnsub(); } catch (e) {}
+                }
                 homeworkMissingSnapshotDate = date;
                 window.homeworkMissingCount = 0;
+                const { doc, onSnapshot } = firestoreMod;
                 homeworkMissingSnapshotUnsub = onSnapshot(doc(db, 'homeworkNonCompliance', date), snap => {
                     const data = snap.exists() ? snap.data() : {};
-                    window.homeworkMissingCount = Object.keys(data.students || {}).length;
-                    renderDepartments();
-                }, error => console.error('숙제 미이행 현황 동기화 오류:', error));
+                    const studentsMap = data && typeof data.students === 'object' && data.students !== null ? data.students : {};
+                    window.homeworkMissingCount = Object.keys(studentsMap).length;
+                    window.renderAll?.();
+                }, error => {
+                    console.error('숙제 미이행 현황 동기화 오류:', error);
+                    window.homeworkMissingCount = 0;
+                    window.renderAll?.();
+                });
             }
-            renderDepartments();
+            window.renderAll?.();
         }
 
         function updateCloudSyncBadge(status, label) {
@@ -560,6 +605,7 @@
         }
 
         function getPortalStateDocRef() {
+            const { doc } = firestoreMod;
             return doc(db, 'artifacts', appId, 'public', 'data', 'sea_portal', 'main_state');
         }
 
@@ -571,33 +617,60 @@
             }
             try {
                 updateCloudSyncBadge('saving', '클라우드 연결 중...');
-                const app = initializeApp(activeConfig, 'sea-portal-' + Date.now());
-                // 외부/샌드박스 환경에서도 안정적으로 연결되도록 Long Polling 옵션 적용
-                db = initializeFirestore(app, {
-                    experimentalForceLongPolling: true,
-                    useFetchStreams: false
-                });
-                auth = getAuth(app);
+                const [appMod, authMod, fsMod] = await Promise.all([
+                    import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
+                    import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"),
+                    import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
+                ]);
+                firestoreMod = fsMod;
+                const { initializeApp } = appMod;
+                const { getAuth, signInAnonymously, signInWithCustomToken } = authMod;
+                const { initializeFirestore, onSnapshot } = fsMod;
+
+                if (!portalFirebaseApp || customConfigOverride) {
+                    portalFirebaseApp = initializeApp(activeConfig, 'sea-portal-main');
+                }
+                if (!db) {
+                    db = initializeFirestore(portalFirebaseApp, {
+                        experimentalForceLongPolling: true,
+                        useFetchStreams: false
+                    });
+                }
+                if (!auth) {
+                    auth = getAuth(portalFirebaseApp);
+                }
 
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
-                    currentCloudUser = cred.user;
+                    try {
+                        const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                        currentCloudUser = cred.user;
+                    } catch (tokenErr) {
+                        currentCloudUser = { uid: 'direct-firestore-client' };
+                    }
                 } else {
                     try {
                         const cred = await signInAnonymously(auth);
                         currentCloudUser = cred.user;
                     } catch (authErr) {
-                        // 익명 로그인이 비활성화된 프로젝트라도 Firestore 규칙이 열려 있으면 직접 연결 진행
                         currentCloudUser = { uid: 'direct-firestore-client' };
                     }
                 }
 
                 if (!currentCloudUser) return;
 
-                refreshHomeworkMissingBadge();
-                setInterval(refreshHomeworkMissingBadge, 30000);
-                startAutomatedTeamReportListeners();
-                setInterval(startAutomatedTeamReportListeners, 60000);
+                try {
+                    refreshHomeworkMissingBadge();
+                } catch (e) {}
+                setInterval(() => {
+                    try { refreshHomeworkMissingBadge(); } catch (e) {}
+                }, 30000);
+
+                try {
+                    await startAutomatedTeamReportListeners();
+                } catch (e) {}
+                setInterval(() => {
+                    startAutomatedTeamReportListeners().catch(() => {});
+                }, 60000);
 
                 const stateDocRef = getPortalStateDocRef();
                 onSnapshot(stateDocRef, async (snap) => {
@@ -616,7 +689,7 @@
                                     return t;
                                 }) : [];
                                 if (d.id === 'dept2' && !fixedTeams.some(t => t.id === 't11')) {
-                    fixedTeams.push({ id: 't11', name: '숙제 미이행 학생관리', engName: 'Missing Homework Management', url: 'https://realtorgi.github.io/SEA/homework-missing/' });
+                                    fixedTeams.push({ id: 't11', name: '숙제 미이행 학생관리', engName: 'Missing Homework Management', url: 'https://realtorgi.github.io/SEA/homework-missing/' });
                                     needsCloudUrlFix = true;
                                 }
                                 const restoredApps = {
@@ -633,7 +706,10 @@
                             });
                         }
                         if (Array.isArray(data.reports)) {
-                            window.reports = data.reports;
+                            window.reports = data.reports.filter(r => r && r.id !== 'rep_init_1');
+                        }
+                        if (data.autoReportMeta && typeof data.autoReportMeta === 'object') {
+                            window.autoReportMeta = data.autoReportMeta;
                         }
                         if (data.ceoPhoto) {
                             const hImg = document.getElementById('ceo-header-img');
@@ -657,14 +733,14 @@
                         await window.saveCloudPortalState();
                     }
                 }, (error) => {
-                    console.error('Firestore snapshot error:', error);
+                    console.warn('Firestore snapshot error:', error);
                     const errCode = error && error.code ? error.code : 'sync-error';
                     updateCloudSyncBadge('error', `동기화 오류 (${errCode})`);
                 });
             } catch (err) {
-                console.error('Firebase init error:', err);
-                const errCode = err && err.code ? err.code : (err && err.message ? err.message.slice(0, 24) : 'init-error');
-                updateCloudSyncBadge('error', `연결 실패 (${errCode})`);
+                console.warn('Firebase init error:', err);
+                const errCode = err && err.code ? err.code : 'offline-mode';
+                updateCloudSyncBadge('error', `대기 모드 (${errCode})`);
             }
         }
 
@@ -692,43 +768,44 @@
                 return;
             }
             try {
-                // JS 객체 형태(키에 따옴표 없는 경우)도 파싱 가능하도록 보정
                 raw = raw.replace(/^[^{]*({[\s\S]*})[^}]*$/, '$1');
                 const parsed = Function('"use strict";return (' + raw + ')')();
                 if (!parsed || !parsed.apiKey || !parsed.projectId) {
                     throw new Error('apiKey 또는 projectId가 누락되었습니다.');
                 }
-                window.name = 'SEA_FB_CFG:' + JSON.stringify(parsed);
+                safeWriteWindowNameConfig('SEA_FB_CFG:' + JSON.stringify(parsed));
                 window.closeFirebaseConfigModal();
                 updateCloudSyncBadge('saving', '클라우드 연결 시도 중...');
                 await initCloudPortalSync(parsed);
-                window.showToast('Firebase 설정이 연결되었습니다! 영구 적용하려면 코드 상단 HARDCODED_FIREBASE_CONFIG에도 붙여넣어 주세요.');
+                window.showToast('Firebase 설정이 연결되었습니다!');
             } catch (e) {
                 window.showToast('형식 오류: 올바른 firebaseConfig 객체를 붙여넣어 주세요.');
             }
         };
 
         window.clearManualFirebaseConfig = function() {
-            window.name = '';
+            safeWriteWindowNameConfig('');
             window.closeFirebaseConfigModal();
             updateCloudSyncBadge('error', '클라우드 설정 필요 (클릭)');
             window.showToast('수동 설정이 초기화되었습니다.');
         };
 
         window.saveCloudPortalState = async function(extraPatch = {}) {
-            if (!db) return;
+            if (!db || !firestoreMod) return;
             try {
                 updateCloudSyncBadge('saving', '클라우드 저장 중...');
+                const { setDoc } = firestoreMod;
                 const payload = {
                     departments: window.departments || [],
                     reports: window.reports || [],
+                    autoReportMeta: window.autoReportMeta || {},
                     updatedAt: new Date().toISOString(),
                     ...extraPatch
                 };
                 await setDoc(getPortalStateDocRef(), payload, { merge: true });
                 updateCloudSyncBadge('synced', '클라우드 실시간 동기화');
             } catch (err) {
-                console.error('Firestore save error:', err);
+                console.warn('Firestore save error:', err);
                 updateCloudSyncBadge('error', '저장 실패');
                 window.showToast('클라우드 저장 중 오류가 발생했습니다.');
             }
@@ -741,14 +818,32 @@
         };
 
         window.addEventListener('DOMContentLoaded', () => {
-            initCloudPortalSync();
+            try {
+                initCloudPortalSync().catch((err) => {
+                    console.warn('비동기 클라우드 동기화 오류:', err);
+                    updateCloudSyncBadge('error', '연결 대기 중');
+                });
+            } catch (err) {
+                console.warn('초기 클라우드 동기화 대기:', err);
+                updateCloudSyncBadge('error', '연결 대기 중');
+            }
         });
     </script>
 
     <script>
+        window.addEventListener('error', (event) => {
+            event.preventDefault();
+            console.warn('Portal runtime warning:', event.message, event.filename, event.lineno);
+        });
+        window.addEventListener('unhandledrejection', (event) => {
+            event.preventDefault();
+            console.warn('Portal unhandled rejection:', event.reason);
+        });
+
         const DEFAULT_CEO_FILE = CEO_GITHUB_PHOTO_URL;
         const PORTAL_ACCESS_PIN = "1234";
         let isPortalUnlocked = false;
+        let currentReportViewMode = 'pending';
 
         function unlockPortalScreen() {
             const input = document.getElementById('portal-lock-input');
@@ -879,24 +974,31 @@
         let currentReportFilterDeptId = 'ALL';
         let isEditMode = false;
         let currentLang = 'ko';
+        let modalAction = null;
         let activeDeptId = null;
         let activeTeamId = null;
-        let modalAction = null;
         let toastTimer = null;
         let iframeForceDark = false;
         let selectedSeatId = 'leo';
         let voiceSequenceTimer = null;
         let activeSpeechToken = 0;
-        let hasAutoSpokenOnEntry = false;
         let dialogueEntries = [];
         let recognitionInstance = null;
 
-        function getTodayDateKey() {
-            const now = new Date();
-            const y = now.getFullYear();
-            const m = String(now.getMonth() + 1).padStart(2, '0');
-            const d = String(now.getDate()).padStart(2, '0');
-            return y + "-" + m + "-" + d;
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function safeGetAllReports() {
+            if (typeof window.getAllReports === 'function') {
+                return window.getAllReports();
+            }
+            return Array.isArray(reports) ? reports : [];
         }
 
         function formatKoreanTodayHeader() {
@@ -963,7 +1065,7 @@
             }
         }
 
-        function pickGenderKoreanVoice(gender = 'male', seatIndex = 0) {
+        function pickGenderKoreanVoice(gender = 'female', seatIndex = 0) {
             if (!('speechSynthesis' in window)) return { voice: null, matchedGender: false };
             const voices = window.speechSynthesis.getVoices() || [];
             const koVoices = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
@@ -988,18 +1090,6 @@
             const males = koVoices.filter(isMaleVoice);
             const females = koVoices.filter(isFemaleVoice);
 
-            males.sort((a, b) => {
-                const score = (v) => {
-                    const n = (v.name || '').toLowerCase();
-                    if (n.includes('injoon')) return 0;
-                    if (n.includes('hyunsu')) return 1;
-                    if (n.includes('gookmin')) return 2;
-                    if (n.includes('bongjin')) return 3;
-                    return 4;
-                };
-                return score(a) - score(b);
-            });
-
             if (gender === 'male') {
                 if (males.length > 0) return { voice: males[seatIndex % males.length], matchedGender: true };
                 const nonFemale = koVoices.filter(v => !isFemaleVoice(v));
@@ -1022,26 +1112,14 @@
             const token = ++activeSpeechToken;
             window.speechSynthesis.cancel();
 
-            const {
-                gender = 'male',
-                seatIndex = 0,
-                rate = 0.96,
-                onDone = null
-            } = options;
-
+            const { gender = 'female', seatIndex = 0, rate = 0.96, onDone = null } = options;
             const { voice, matchedGender } = pickGenderKoreanVoice(gender, seatIndex);
-
             const pitch = gender === 'male'
-                ? (matchedGender
-                    ? Math.max(0.92, Math.min(1.02, 0.96 + (seatIndex % 3) * 0.03))
-                    : 0.55)
-                : Math.max(1.05, Math.min(1.28, 1.12 + (seatIndex % 3) * 0.04));
+                ? (matchedGender ? Math.max(0.92, Math.min(1.02, 0.96 + (seatIndex % 3) * 0.03)) : 0.55)
+                : Math.max(1.04, Math.min(1.22, 1.08 + (seatIndex % 3) * 0.04));
 
             const cleanText = String(text).replace(/\n+/g, ' ');
-            const chunks = cleanText
-                .split(/(?<=[.!?])\s+/)
-                .map(s => s.trim())
-                .filter(Boolean);
+            const chunks = cleanText.split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
 
             if (chunks.length === 0) {
                 if (token === activeSpeechToken && onDone) onDone();
@@ -1049,35 +1127,29 @@
             }
 
             let idx = 0;
-
             const step = () => {
                 if (token !== activeSpeechToken) return;
                 if (idx >= chunks.length) {
                     if (onDone) onDone();
                     return;
                 }
-
                 const utter = new SpeechSynthesisUtterance(chunks[idx]);
                 utter.lang = 'ko-KR';
                 utter.rate = rate;
                 utter.pitch = pitch;
                 if (voice) utter.voice = voice;
-
                 utter.onend = () => {
                     if (token !== activeSpeechToken) return;
                     idx += 1;
                     voiceSequenceTimer = setTimeout(step, 120);
                 };
-
                 utter.onerror = () => {
                     if (token !== activeSpeechToken) return;
                     idx += 1;
                     voiceSequenceTimer = setTimeout(step, 100);
                 };
-
                 window.speechSynthesis.speak(utter);
             };
-
             voiceSequenceTimer = setTimeout(step, 60);
             return { matchedGender };
         }
@@ -1086,52 +1158,28 @@
             const todayStr = formatKoreanTodayHeader();
             const classes = getTodayClassesFromAcademicDept();
             const classSummary = classes.join(', ');
-
+            const pendingReports = safeGetAllReports().filter(r => !r.checked);
             const deptLines = departments.map(d => {
-                const deptReps = getAllReports().filter(r => r.deptId === d.id);
-                if (deptReps.length === 0) return `${d.name}은 현재 등록된 보고가 없습니다.`;
+                const deptReps = pendingReports.filter(r => r.deptId === d.id);
+                if (deptReps.length === 0) return `${d.name}은 현재 미확인 보고가 없습니다.`;
                 const latest = deptReps[0];
                 const cleanContent = String(latest.content || '').replace(/\n+/g, ' ');
                 return `${d.name} ${d.manager} 보고는 ${latest.type} 건으로, ${cleanContent}입니다.`;
             });
-
-            return `지남 원장님, 안녕하십니까. 남성 비서 레오입니다. 오늘 ${todayStr}입니다. 학사운영팀 시간표 기준 오늘 수업은 ${classSummary} 예정되어 있습니다. 전 부서 보고 내용을 정리해 드리면, ${deptLines.join(' ')} 이상입니다.`;
+            return `지남 원장님, 안녕하세요. 전담 비서 레오입니다. 오늘 ${todayStr}입니다. 학사운영팀 시간표 기준 오늘 수업은 ${classSummary} 예정되어 있습니다. 전 부서 미확인 보고 내용을 정리해 드리면, ${deptLines.join(' ')} 이상입니다.`;
         }
 
         function playSecretaryBriefing(force = false) {
-            if (!isPortalUnlocked) return;
-            if (!force) return;
-            hasAutoSpokenOnEntry = true;
+            if (!isPortalUnlocked || !force) return;
             stopVoiceSpeech();
-            const script = buildLeoBriefingScript();
-            const result = speakNaturalText(script, { gender: 'male', seatIndex: 0, rate: 0.96 });
-            if (result && !result.matchedGender) {
-                showToast('🤵 레오 브리핑 시작 (현재 브라우저에 한국어 남성 음성이 없어 낮은 톤으로 재생합니다. Edge에서는 남성 음성이 지원됩니다.)');
-            } else {
-                showToast('🤵 남자 비서 레오가 오늘 수업과 전 부서 보고를 음성으로 안내합니다.');
-            }
+            speakNaturalText(buildLeoBriefingScript(), { gender: 'female', seatIndex: 0, rate: 0.98 });
+            showToast('👩 여성 비서 레오가 오늘 수업과 전 부서 미확인 보고를 음성으로 안내합니다.');
         }
 
-        function requestSecretaryAuth() {
-            authPurpose = 'SECRETARY';
-            openAuthModal();
-        }
-
-        function requestReportAuth() {
-            authPurpose = 'REPORT_ALL';
-            pendingDeptId = 'ALL';
-            openAuthModal();
-        }
-
-        function requestDeptReportAuth(deptId) {
-            authPurpose = 'REPORT_DEPT';
-            pendingDeptId = deptId;
-            openAuthModal();
-        }
-
-        function getStoredCeoPassword() {
-            return '1234';
-        }
+        function requestSecretaryAuth() { authPurpose = 'SECRETARY'; openAuthModal(); }
+        function requestReportAuth() { authPurpose = 'REPORT_ALL'; pendingDeptId = 'ALL'; openAuthModal(); }
+        function requestDeptReportAuth(deptId) { authPurpose = 'REPORT_DEPT'; pendingDeptId = deptId; openAuthModal(); }
+        function getStoredCeoPassword() { return '1234'; }
 
         function openAuthModal() {
             const input = document.getElementById('auth-password-input');
@@ -1140,9 +1188,7 @@
             setTimeout(() => { if (input) input.focus(); }, 80);
         }
 
-        function closeAuthModal() {
-            document.getElementById('auth-modal').classList.add('hidden');
-        }
+        function closeAuthModal() { document.getElementById('auth-modal').classList.add('hidden'); }
 
         function verifyAuthPassword() {
             const inputVal = document.getElementById('auth-password-input').value.trim();
@@ -1156,39 +1202,33 @@
             authPurpose = null;
             pendingDeptId = null;
 
-            if (purpose === 'SECRETARY') {
-                openSecretaryModal();
-            } else if (purpose === 'REPORT_ALL') {
-                currentReportFilterDeptId = 'ALL';
-                openReportModalUI();
-            } else if (purpose === 'REPORT_DEPT') {
-                currentReportFilterDeptId = targetDept;
-                openReportModalUI();
-            }
+            if (purpose === 'SECRETARY') openSecretaryModal();
+            else if (purpose === 'REPORT_ALL') { currentReportFilterDeptId = 'ALL'; currentReportViewMode = 'pending'; openReportModalUI(); }
+            else if (purpose === 'REPORT_DEPT') { currentReportFilterDeptId = targetDept; currentReportViewMode = 'pending'; openReportModalUI(); }
         }
 
         function openSecretaryModal() {
             document.getElementById('secretary-date-label').innerText = `${formatKoreanTodayHeader()} · 학사운영팀 시간표 & 전 부서 보고 요약`;
             const classes = getTodayClassesFromAcademicDept();
+            const pendingReports = safeGetAllReports().filter(r => !r.checked);
 
             const deptCardsHtml = departments.map(d => {
-                const deptReps = getAllReports().filter(r => r.deptId === d.id);
+                const deptReps = pendingReports.filter(r => r.deptId === d.id);
                 const itemsHtml = deptReps.length
                     ? deptReps.map(r => `
                         <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
                             <div class="flex justify-between text-[11px] font-bold mb-1">
-                                <span class="text-indigo-600 dark:text-indigo-400">${r.type}</span>
-                                <span class="text-slate-400">${r.date}</span>
+                                <span class="text-indigo-600 dark:text-indigo-400">${escapeHtml(r.type)}</span>
+                                <span class="text-slate-400">${escapeHtml(r.date)}</span>
                             </div>
-                            <p class="text-slate-700 dark:text-slate-200 whitespace-pre-line">${r.content}</p>
+                            <p class="text-slate-700 dark:text-slate-200 whitespace-pre-line">${escapeHtml(r.content)}</p>
                         </div>
                     `).join('')
-                    : `<p class="text-[11px] text-slate-400">등록된 보고 내역이 없습니다.</p>`;
+                    : `<p class="text-[11px] text-slate-400">미확인 보고 내역이 없습니다.</p>`;
 
-                const genderBadge = d.gender === 'male' ? '남성' : '여성';
                 return `
                     <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                        <div class="font-bold text-slate-800 dark:text-white">${d.name} · ${d.manager} (${genderBadge})</div>
+                        <div class="font-bold text-slate-800 dark:text-white">${escapeHtml(d.name)} · ${escapeHtml(d.manager)} (${d.gender === 'male' ? '남성' : '여성'})</div>
                         <div class="space-y-2">${itemsHtml}</div>
                     </div>
                 `;
@@ -1198,61 +1238,44 @@
                 <div class="p-4 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 space-y-2">
                     <div class="font-extrabold text-sky-800 dark:text-sky-300">📅 오늘 (${formatKoreanTodayHeader()}) 학사운영팀 수업 시간표</div>
                     <ul class="list-disc pl-5 space-y-1 text-slate-700 dark:text-slate-200">
-                        ${classes.map(c => `<li>${c}</li>`).join('')}
+                        ${classes.map(c => `<li>${escapeHtml(c)}</li>`).join('')}
                     </ul>
                 </div>
                 <div class="space-y-3">
-                    <div class="font-extrabold text-slate-800 dark:text-white">🗂️ 전 부서 보고 요약</div>
+                    <div class="font-extrabold text-slate-800 dark:text-white">🗂️ 전 부서 미확인 보고 요약</div>
                     ${deptCardsHtml}
                 </div>
             `;
-
             document.getElementById('secretary-modal').classList.remove('hidden');
         }
 
-        function closeSecretaryModal() {
-            document.getElementById('secretary-modal').classList.add('hidden');
-        }
+        function closeSecretaryModal() { document.getElementById('secretary-modal').classList.add('hidden'); }
 
         function getMeetingSeats() {
+            const pendingReports = safeGetAllReports().filter(r => !r.checked);
             const seats = [
                 {
-                    id: 'ceo',
-                    name: '지남 원장님',
-                    role: 'CEO 의장',
-                    gender: 'male',
-                    seatIndex: 0,
+                    id: 'ceo', name: '지남 원장님', role: 'CEO 의장', gender: 'male', seatIndex: 0,
                     avatar: document.getElementById('ceo-main-img')?.src || DEFAULT_CEO_FILE,
                     speech: '자, 아침 09:00 임원 회의를 시작하겠습니다. 각 부서 매니저들은 오늘 주요 현황과 이슈를 보고해 주세요.'
                 },
                 {
-                    id: 'leo',
-                    name: '레오 비서',
-                    role: '남성 · 브리핑',
-                    gender: 'male',
-                    seatIndex: 1,
-                    avatar: FALLBACK_LEO_AVATAR,
+                    id: 'leo', name: '레오 비서', role: '여성 · 브리핑', gender: 'female', seatIndex: 1,
+                    avatar: FALLBACK_SECRETARY_AVATAR,
                     speech: buildLeoBriefingScript()
                 }
             ];
-
             departments.forEach((d, idx) => {
-                const deptReps = getAllReports().filter(r => r.deptId === d.id);
+                const deptReps = pendingReports.filter(r => r.deptId === d.id);
                 const latestMsg = deptReps.length > 0
                     ? deptReps.map(r => `${r.type}: ${String(r.content || '').replace(/\n+/g, ' ')}`).join(' / ')
                     : `${d.name} 아침 준비 사항입니다. 오늘 수업 및 업무 일정에 차질 없도록 준비했습니다.`;
-
                 seats.push({
-                    id: d.id,
-                    name: d.manager,
-                    role: `${d.name} · ${d.gender === 'male' ? '남성' : '여성'}`,
-                    gender: d.gender || 'female',
-                    seatIndex: idx + 2,
-                    avatar: d.avatar,
+                    id: d.id, name: d.manager, role: `${d.name} · ${d.gender === 'male' ? '남성' : '여성'}`,
+                    gender: d.gender || 'female', seatIndex: idx + 2, avatar: d.avatar,
                     speech: `${d.name} ${d.manager} 보고드립니다. ${latestMsg}`
                 });
             });
-
             return seats;
         }
 
@@ -1263,25 +1286,21 @@
             selectMeetingSeat(selectedSeatId || 'leo', false);
         }
 
-        function closeMeetingModal() {
-            stopVoiceSpeech();
-            document.getElementById('meeting-modal').classList.add('hidden');
-        }
+        function closeMeetingModal() { stopVoiceSpeech(); document.getElementById('meeting-modal').classList.add('hidden'); }
 
         function renderRoundTableSeats() {
             const container = document.getElementById('round-table-seats');
             if (!container) return;
             const seats = getMeetingSeats();
-
             container.innerHTML = seats.map(seat => {
                 const isSelected = seat.id === selectedSeatId;
                 return `
                     <button onclick="selectMeetingSeat('${seat.id}', true)" class="flex flex-col items-center group focus:outline-none transition">
                         <div class="relative w-16 h-16 rounded-full bg-slate-200 dark:bg-slate-800 border-4 ${isSelected ? 'border-indigo-500 seat-active' : 'border-slate-300 dark:border-slate-700'} flex items-center justify-center shadow-md transition">
-                            <img src="${seat.avatar}" onerror="this.src=FALLBACK_CEO_AVATAR" alt="${seat.name}" class="w-12 h-12 rounded-full object-cover object-top">
+                            <img src="${seat.avatar}" onerror="this.src=FALLBACK_CEO_AVATAR" alt="${escapeHtml(seat.name)}" class="w-12 h-12 rounded-full object-cover object-top">
                         </div>
-                        <span class="mt-1.5 text-[11px] font-extrabold text-slate-900 dark:text-white truncate max-w-[90px]">${seat.name}</span>
-                        <span class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 truncate max-w-[90px]">${seat.role}</span>
+                        <span class="mt-1.5 text-[11px] font-extrabold text-slate-900 dark:text-white truncate max-w-[90px]">${escapeHtml(seat.name)}</span>
+                        <span class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 truncate max-w-[90px]">${escapeHtml(seat.role)}</span>
                     </button>
                 `;
             }).join('');
@@ -1293,46 +1312,26 @@
             const seats = getMeetingSeats();
             const seat = seats.find(s => s.id === seatId) || seats[0];
             if (!seat) return;
-
             document.getElementById('speaker-badge').innerText = `${seat.name} (${seat.role})`;
             document.getElementById('speaker-script').innerText = seat.speech;
-
-            if (autoSpeak) {
-                speakNaturalText(seat.speech, {
-                    gender: seat.gender,
-                    seatIndex: seat.seatIndex,
-                    rate: 0.96
-                });
-            }
+            if (autoSpeak) speakNaturalText(seat.speech, { gender: seat.gender, seatIndex: seat.seatIndex, rate: 0.96 });
         }
 
-        function speakSelectedSeat() {
-            selectMeetingSeat(selectedSeatId, true);
-        }
+        function speakSelectedSeat() { selectMeetingSeat(selectedSeatId, true); }
 
         function startRoundTableVoiceMeeting() {
             stopVoiceSpeech();
             const seats = getMeetingSeats();
             let index = 0;
-
             const runNextSeat = () => {
-                if (index >= seats.length) {
-                    showToast('아침 09:00 전체 매니저 음성 보고가 완료되었습니다.');
-                    return;
-                }
+                if (index >= seats.length) { showToast('아침 09:00 전체 매니저 음성 보고가 완료되었습니다.'); return; }
                 const current = seats[index];
                 selectMeetingSeat(current.id, false);
                 speakNaturalText(current.speech, {
-                    gender: current.gender,
-                    seatIndex: current.seatIndex,
-                    rate: 0.96,
-                    onDone: () => {
-                        index += 1;
-                        voiceSequenceTimer = setTimeout(runNextSeat, 320);
-                    }
+                    gender: current.gender, seatIndex: current.seatIndex, rate: 0.96,
+                    onDone: () => { index += 1; voiceSequenceTimer = setTimeout(runNextSeat, 320); }
                 });
             };
-
             runNextSeat();
         }
 
@@ -1345,8 +1344,8 @@
             }
             logEl.innerHTML = dialogueEntries.map(entry => `
                 <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                    <span class="font-extrabold text-indigo-600 dark:text-indigo-400">${entry.speaker}: </span>
-                    <span class="text-slate-700 dark:text-slate-200">${entry.text}</span>
+                    <span class="font-extrabold text-indigo-600 dark:text-indigo-400">${escapeHtml(entry.speaker)}: </span>
+                    <span class="text-slate-700 dark:text-slate-200">${escapeHtml(entry.text)}</span>
                 </div>
             `).join('');
             logEl.scrollTop = logEl.scrollHeight;
@@ -1356,61 +1355,15 @@
             const lower = ceoText.toLowerCase();
             const d1 = departments.find(d => d.id === 'dept1') || departments[0];
             const d2 = departments.find(d => d.id === 'dept2') || departments[1];
-            const d3 = departments.find(d => d.id === 'dept3') || departments[2];
-
             if (lower.includes('숙제') || lower.includes('과제') || lower.includes('미제출')) {
                 return [
-                    {
-                        seatId: d2.id,
-                        speaker: `${d2.manager} (${d2.name})`,
-                        gender: d2.gender,
-                        seatIndex: 3,
-                        text: `원장님 말씀대로 ${d2.name}에서 미제출 학생 개별 알림과 재제출 마감을 오늘 오후까지 추적 관리하겠습니다.`
-                    },
-                    {
-                        seatId: d1.id,
-                        speaker: `${d1.manager} (${d1.name})`,
-                        gender: d1.gender,
-                        seatIndex: 2,
-                        text: `${d1.name}에서도 오늘 수업 전 출결·과제 현황을 교실 타임테이블과 맞춰 바로 공유하겠습니다.`
-                    }
+                    { seatId: d2.id, speaker: `${d2.manager} (${d2.name})`, gender: d2.gender, seatIndex: 3, text: `원장님 말씀대로 ${d2.name}에서 미제출 학생 개별 알림과 재제출 마감을 오늘 오후까지 추적 관리하겠습니다.` },
+                    { seatId: d1.id, speaker: `${d1.manager} (${d1.name})`, gender: d1.gender, seatIndex: 2, text: `${d1.name}에서도 오늘 수업 전 출결·과제 현황을 교실 타임테이블과 맞춰 바로 공유하겠습니다.` }
                 ];
             }
-
-            if (lower.includes('시험') || lower.includes('성적') || lower.includes('분석') || lower.includes('내신')) {
-                return [
-                    {
-                        seatId: d3.id,
-                        speaker: `${d3.manager} (${d3.name})`,
-                        gender: d3.gender,
-                        seatIndex: 4,
-                        text: `네 원장님, 취약 유형 오답 패턴과 최근 시험 데이터를 묶어서 수업 직전 핵심 포인트로 정리해 두겠습니다.`
-                    },
-                    {
-                        seatId: d1.id,
-                        speaker: `${d1.manager} (${d1.name})`,
-                        gender: d1.gender,
-                        seatIndex: 2,
-                        text: `분석된 자료를 바탕으로 오늘 진도 및 보충 우선순위도 유연하게 조정하겠습니다.`
-                    }
-                ];
-            }
-
             return [
-                {
-                    seatId: d1.id,
-                    speaker: `${d1.manager} (${d1.name})`,
-                    gender: d1.gender,
-                    seatIndex: 2,
-                    text: `원장님 지시사항 확인했습니다. ${d1.name} 일정과 현장 운영에 바로 반영하겠습니다.`
-                },
-                {
-                    seatId: 'leo',
-                    speaker: '레오 비서 (남성)',
-                    gender: 'male',
-                    seatIndex: 1,
-                    text: `원장님 말씀과 매니저님들 논의 내용 회의록에 정리해 두었습니다. 추가 논의하실 안건이 있을까요?`
-                }
+                { seatId: d1.id, speaker: `${d1.manager} (${d1.name})`, gender: d1.gender, seatIndex: 2, text: `원장님 지시사항 확인했습니다. ${d1.name} 일정과 현장 운영에 바로 반영하겠습니다.` },
+                { seatId: 'leo', speaker: '레오 비서 (여성)', gender: 'female', seatIndex: 1, text: `원장님 말씀과 매니저님들 논의 내용 회의록에 정리해 두었습니다. 추가 논의하실 안건이 있을까요?` }
             ];
         }
 
@@ -1418,169 +1371,156 @@
             const input = document.getElementById('ceo-speech-input');
             if (!input) return;
             const ceoText = input.value.trim();
-            if (!ceoText) {
-                showToast('원장님 발언 내용을 입력하거나 음성 입력을 사용해 주세요.');
-                return;
-            }
+            if (!ceoText) { showToast('원장님 발언 내용을 입력하거나 음성 입력을 사용해 주세요.'); return; }
             input.value = '';
-
             stopVoiceSpeech();
             dialogueEntries.push({ speaker: '지남 원장님 (CEO)', text: ceoText });
             renderMeetingDialogueLog();
             selectMeetingSeat('ceo', false);
-
             const turns = buildManagerDiscussionTurns(ceoText);
             let idx = 0;
-
             const playNextTurn = () => {
                 if (idx >= turns.length) return;
                 const turn = turns[idx];
                 dialogueEntries.push({ speaker: turn.speaker, text: turn.text });
                 renderMeetingDialogueLog();
                 selectMeetingSeat(turn.seatId, false);
-                speakNaturalText(turn.text, {
-                    gender: turn.gender,
-                    seatIndex: turn.seatIndex,
-                    rate: 0.96,
-                    onDone: () => {
-                        idx += 1;
-                        voiceSequenceTimer = setTimeout(playNextTurn, 300);
-                    }
-                });
+                speakNaturalText(turn.text, { gender: turn.gender, seatIndex: turn.seatIndex, rate: 0.96, onDone: () => { idx += 1; voiceSequenceTimer = setTimeout(playNextTurn, 300); } });
             };
-
             voiceSequenceTimer = setTimeout(playNextTurn, 250);
         }
 
         function toggleCeoVoiceDictation() {
             const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-            if (!SpeechRec) {
-                showToast('이 브라우저는 음성 인식을 지원하지 않습니다. 직접 입력해 주세요.');
-                return;
-            }
-            if (recognitionInstance) {
-                recognitionInstance.stop();
-                recognitionInstance = null;
-                return;
-            }
-
+            if (!SpeechRec) { showToast('이 브라우저는 음성 인식을 지원하지 않습니다.'); return; }
+            if (recognitionInstance) { recognitionInstance.stop(); recognitionInstance = null; return; }
             const micBtn = document.getElementById('ceo-mic-btn');
             const rec = new SpeechRec();
             rec.lang = 'ko-KR';
-            rec.interimResults = false;
-            rec.maxAlternatives = 1;
-
-            rec.onstart = () => {
-                if (micBtn) micBtn.innerText = '🔴 듣는 중...';
-            };
-            rec.onresult = (event) => {
-                const transcript = event.results[0][0].transcript;
-                const input = document.getElementById('ceo-speech-input');
-                if (input) input.value = transcript;
-                submitCeoMeetingSpeech();
-            };
-            rec.onend = () => {
-                if (micBtn) micBtn.innerText = '🎤 음성 입력';
-                recognitionInstance = null;
-            };
-            rec.onerror = () => {
-                if (micBtn) micBtn.innerText = '🎤 음성 입력';
-                recognitionInstance = null;
-            };
-
+            rec.onstart = () => { if (micBtn) micBtn.innerText = '🔴 듣는 중...'; };
+            rec.onresult = (event) => { document.getElementById('ceo-speech-input').value = event.results[0][0].transcript; submitCeoMeetingSpeech(); };
+            rec.onend = () => { if (micBtn) micBtn.innerText = '🎤 음성 입력'; recognitionInstance = null; };
             recognitionInstance = rec;
             rec.start();
+        }
+
+        function setReportViewMode(mode) {
+            currentReportViewMode = mode;
+            const pendingBtn = document.getElementById('report-tab-pending');
+            const doneBtn = document.getElementById('report-tab-done');
+            const activeClass = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition';
+            const idleClass = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition';
+            if (pendingBtn && doneBtn) {
+                pendingBtn.className = mode === 'pending' ? activeClass : idleClass;
+                doneBtn.className = mode === 'done' ? activeClass : idleClass;
+            }
+            renderReportList();
         }
 
         function openReportModalUI() {
             const select = document.getElementById('report-dept-select');
             select.innerHTML = departments.map(d =>
-                `<option value="${d.id}" ${d.id === currentReportFilterDeptId ? 'selected' : ''}>${d.name} (${d.manager})</option>`
+                `<option value="${d.id}" ${d.id === currentReportFilterDeptId ? 'selected' : ''}>${escapeHtml(d.name)} (${escapeHtml(d.manager)})</option>`
             ).join('');
-
             const targetDept = departments.find(d => d.id === currentReportFilterDeptId);
             document.getElementById('report-modal-title').innerText = currentReportFilterDeptId === 'ALL'
-                ? '전 부서 통합 업무 보고함'
-                : `${targetDept ? targetDept.name : ''} 업무 보고함`;
-
-            renderReportList();
+                ? '전 부서 통합 업무 보고함' : `${targetDept ? targetDept.name : ''} 업무 보고함`;
+            setReportViewMode(currentReportViewMode);
             document.getElementById('report-modal').classList.remove('hidden');
         }
 
-        function closeReportModal() {
-            document.getElementById('report-modal').classList.add('hidden');
-        }
+        function closeReportModal() { document.getElementById('report-modal').classList.add('hidden'); }
 
         function submitNewReport() {
             const deptId = document.getElementById('report-dept-select').value;
             const type = document.getElementById('report-type-select').value;
             const content = document.getElementById('report-content-input').value.trim();
-            if (!content) {
-                showToast('보고 내용을 입력해주세요.');
-                return;
-            }
+            if (!content) { showToast('보고 내용을 입력해주세요.'); return; }
             const dept = departments.find(d => d.id === deptId);
             reports.unshift({
-                id: 'rep_' + Date.now(),
-                deptId,
-                manager: dept ? dept.manager : '매니저',
-                type,
-                content,
-                date: new Date().toISOString().replace('T', ' ').substring(0, 16),
-                checked: false,
-                feedback: ''
+                id: 'rep_' + Date.now(), deptId, manager: dept ? dept.manager : '매니저',
+                type, content, date: new Date().toISOString().replace('T', ' ').substring(0, 16), checked: false, feedback: ''
             });
             document.getElementById('report-content-input').value = '';
+            currentReportViewMode = 'pending';
             saveReportsToStorage();
-            renderReportList();
+            setReportViewMode('pending');
             showToast('보고가 등록되었습니다.');
         }
 
         function renderReportList() {
             const container = document.getElementById('report-list-container');
-            const allReports = getAllReports().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-            const list = currentReportFilterDeptId === 'ALL'
-                ? allReports
-                : allReports.filter(r => r.deptId === currentReportFilterDeptId);
-
+            const allReports = safeGetAllReports().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+            const deptFiltered = currentReportFilterDeptId === 'ALL' ? allReports : allReports.filter(r => r.deptId === currentReportFilterDeptId);
+            const pendingList = deptFiltered.filter(r => !r.checked);
+            const doneList = deptFiltered.filter(r => r.checked);
+            document.getElementById('report-tab-pending-count').innerText = pendingList.length;
+            document.getElementById('report-tab-done-count').innerText = doneList.length;
+            const list = currentReportViewMode === 'done' ? doneList : pendingList;
             if (list.length === 0) {
-                container.innerHTML = `<div class="text-center py-6 text-slate-400">등록된 보고가 없습니다.</div>`;
+                container.innerHTML = `<div class="text-center py-8 text-slate-400">${currentReportViewMode === 'done' ? '처리 완료된 보고 내역이 없습니다.' : '확인할 미확인 보고가 없습니다.'}</div>`;
                 return;
             }
-
             container.innerHTML = list.map(rep => {
                 const dept = departments.find(d => d.id === rep.deptId);
+                const safeId = escapeHtml(rep.id);
+                const safeFeedback = escapeHtml(rep.feedback || '');
+                const isAuto = Boolean(rep.automatic);
                 return `
-                    <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                        <div class="flex justify-between items-center">
-                            <span class="font-bold text-indigo-600 dark:text-indigo-400">${dept ? dept.name : ''} · ${rep.manager} (${rep.type}) ${rep.automatic ? '<span class="ml-1 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] text-sky-700 dark:bg-sky-950 dark:text-sky-300">자동</span>' : ''}</span>
-                            <span class="text-[11px] text-slate-400">${rep.date}</span>
+                    <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                        <div class="flex justify-between items-center gap-2">
+                            <span class="font-bold text-indigo-600 dark:text-indigo-400">${escapeHtml(dept ? dept.name : '')} · ${escapeHtml(rep.manager)} (${escapeHtml(rep.type)})</span>
+                            <span class="text-[11px] text-slate-400 shrink-0">${escapeHtml(rep.date)}</span>
                         </div>
-                        <p class="text-slate-700 dark:text-slate-200 whitespace-pre-line">${rep.content}</p>
-                        ${rep.automatic ? `<div class="pt-1 text-[11px] font-semibold text-sky-700 dark:text-sky-300">🔄 Firebase 자동 집계 · 개인정보 미포함</div>` : `
-                        <label class="flex items-center space-x-2 pt-1 cursor-pointer">
-                            <input type="checkbox" ${rep.checked ? 'checked' : ''} onchange="toggleReportChecked('${rep.id}')">
-                            <span class="text-[11px] font-bold ${rep.checked ? 'text-emerald-500' : 'text-amber-500'}">${rep.checked ? '확인 완료' : '미확인'}</span>
-                        </label>`}
+                        <p class="text-slate-700 dark:text-slate-200 whitespace-pre-line">${escapeHtml(rep.content)}</p>
+                        <div class="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                            ${rep.feedback ? `<div class="p-2.5 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-800/60 text-slate-700 dark:text-slate-200"><span class="font-bold text-indigo-600 dark:text-indigo-400">원장님 응답: </span>${safeFeedback}</div>` : ''}
+                            <div class="flex gap-2">
+                                <input type="text" id="feedback-input-${safeId}" value="${safeFeedback}" placeholder="원장님 응답/조치 내용을 입력하세요" class="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-lg text-xs">
+                                <button onclick="saveReportFeedback('${safeId}', ${isAuto})" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-xs font-bold shrink-0">응답 저장</button>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between pt-1">
+                            <label class="flex items-center space-x-2 cursor-pointer">
+                                <input type="checkbox" ${rep.checked ? 'checked' : ''} onchange="toggleReportChecked('${safeId}', ${isAuto})">
+                                <span class="text-[11px] font-bold ${rep.checked ? 'text-emerald-500' : 'text-amber-500'}">${rep.checked ? '처리 완료 (배지 제외됨)' : '미확인 (체크 시 처리 완료)'}</span>
+                            </label>
+                        </div>
                     </div>
                 `;
             }).join('');
         }
 
-        function toggleReportChecked(repId) {
-            const rep = reports.find(r => r.id === repId);
-            if (rep) {
-                rep.checked = !rep.checked;
-                saveReportsToStorage();
-                renderReportList();
+        function toggleReportChecked(repId, isAuto = false) {
+            if (isAuto) {
+                window.autoReportMeta = window.autoReportMeta || {};
+                const prev = window.autoReportMeta[repId] || {};
+                window.autoReportMeta[repId] = { ...prev, checked: !prev.checked };
+                saveReportsToStorage(); renderReportList(); return;
             }
+            const rep = reports.find(r => r.id === repId);
+            if (rep) { rep.checked = !rep.checked; saveReportsToStorage(); renderReportList(); }
+        }
+
+        function saveReportFeedback(repId, isAuto = false) {
+            const input = document.getElementById(`feedback-input-${repId}`);
+            if (!input) return;
+            const feedbackText = input.value.trim();
+            if (isAuto) {
+                window.autoReportMeta = window.autoReportMeta || {};
+                const prev = window.autoReportMeta[repId] || {};
+                window.autoReportMeta[repId] = { ...prev, feedback: feedbackText };
+                saveReportsToStorage(); renderReportList(); showToast('원장님 응답이 저장되었습니다.'); return;
+            }
+            const rep = reports.find(r => r.id === repId);
+            if (rep) { rep.feedback = feedbackText; saveReportsToStorage(); renderReportList(); showToast('원장님 응답이 저장되었습니다.'); }
         }
 
         function renderDepartments() {
             const container = document.getElementById('departments-container');
             if (!container) return;
             container.innerHTML = '';
-
+            const allVisibleReports = safeGetAllReports();
             const totalItems = isEditMode ? departments.length + 1 : departments.length;
             const gridColsClass = totalItems <= 1 ? 'lg:grid-cols-1 max-w-xs mx-auto'
                                 : totalItems === 2 ? 'lg:grid-cols-2 max-w-2xl mx-auto'
@@ -1595,8 +1535,7 @@
                 const displayDeptName = isEn ? (dept.engName ? dept.engName.replace(/[()]/g, '') : dept.name) : dept.name;
                 const displaySubName = isEn ? dept.name : (dept.engName || '');
                 const displayManager = isEn ? (dept.engManager || dept.manager) : dept.manager;
-                const pendingCount = reports.filter(r => r.deptId === dept.id && !r.checked).length
-                    + (window.automatedTeamReports || []).filter(r => r.deptId === dept.id).length;
+                const pendingCount = allVisibleReports.filter(r => r.deptId === dept.id && !r.checked).length;
 
                 const teamsHtml = dept.teams.map((team, tIdx) => {
                     const tName = isEn ? (team.engName || team.name) : team.name;
@@ -1605,15 +1544,15 @@
                             <button onclick="${isEditMode ? `openEditTeamModal('${dept.id}', '${team.id}')` : `switchTab('${team.id}', '${tName}', '${team.url || ''}')`}"
                                     class="flex-1 text-left py-2 px-2.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition flex items-center space-x-2 min-w-0">
                                 <span class="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0"></span>
-                                <span class="text-xs font-medium truncate">${tName}</span>
-                                ${team.id === 't11' && window.homeworkMissingDeadlinePassed ? `<span class="shrink-0 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white" aria-label="오늘 숙제 미이행 학생 ${window.homeworkMissingCount}명">${window.homeworkMissingCount}</span>` : ''}
+                                <span class="text-xs font-medium truncate">${escapeHtml(tName)}</span>
+                                ${team.id === 't11' && window.homeworkMissingDeadlinePassed ? `<span class="shrink-0 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">${window.homeworkMissingCount}</span>` : ''}
                             </button>
                             ${isEditMode ? `
                                 <div class="flex items-center space-x-0.5 ml-1 shrink-0">
-                                    <button onclick="moveTeamOrder('${dept.id}', ${tIdx}, -1)" title="위로 이동" class="p-1 text-slate-400 hover:text-indigo-500 text-[11px] ${tIdx === 0 ? 'opacity-30 pointer-events-none' : ''}">↑</button>
-                                    <button onclick="moveTeamOrder('${dept.id}', ${tIdx}, 1)" title="아래로 이동" class="p-1 text-slate-400 hover:text-indigo-500 text-[11px] ${tIdx === dept.teams.length - 1 ? 'opacity-30 pointer-events-none' : ''}">↓</button>
-                                    <button onclick="openEditTeamModal('${dept.id}', '${team.id}')" title="하위팀 이름/URL 수정" class="p-1 text-indigo-500 hover:text-indigo-400 text-xs">✏️</button>
-                                    <button onclick="deleteTeam('${dept.id}', '${team.id}')" title="하위팀 삭제" class="p-1 text-rose-500 hover:text-rose-400 text-xs">✕</button>
+                                    <button onclick="moveTeamOrder('${dept.id}', ${tIdx}, -1)" class="p-1 text-slate-400 hover:text-indigo-500 text-[11px]">↑</button>
+                                    <button onclick="moveTeamOrder('${dept.id}', ${tIdx}, 1)" class="p-1 text-slate-400 hover:text-indigo-500 text-[11px]">↓</button>
+                                    <button onclick="openEditTeamModal('${dept.id}', '${team.id}')" class="p-1 text-indigo-500 text-xs">✏️</button>
+                                    <button onclick="deleteTeam('${dept.id}', '${team.id}')" class="p-1 text-rose-500 text-xs">✕</button>
                                 </div>
                             ` : ''}
                         </div>
@@ -1625,13 +1564,13 @@
                 card.innerHTML = `
                     <div class="hidden lg:block org-line-v-down"></div>
                     <div class="bg-slate-100 dark:bg-[#161E31] border-b border-slate-200/70 dark:border-slate-700/70 px-4 py-3.5 text-center relative">
-                        <h3 class="text-sm font-extrabold text-slate-900 dark:text-white truncate">${displayDeptName}</h3>
-                        <p class="text-[10px] font-semibold text-slate-600 dark:text-slate-400 truncate mt-0.5">${displaySubName}</p>
-                        <button onclick="openEditModal('${dept.id}')" title="부서 정보 수정" class="${isEditMode ? 'flex' : 'hidden'} absolute right-2 top-2 w-6 h-6 rounded bg-slate-900/10 dark:bg-white/10 items-center justify-center text-xs">✏️</button>
+                        <h3 class="text-sm font-extrabold text-slate-900 dark:text-white truncate">${escapeHtml(displayDeptName)}</h3>
+                        <p class="text-[10px] font-semibold text-slate-600 dark:text-slate-400 truncate mt-0.5">${escapeHtml(displaySubName)}</p>
+                        <button onclick="openEditModal('${dept.id}')" class="${isEditMode ? 'flex' : 'hidden'} absolute right-2 top-2 w-6 h-6 rounded bg-slate-900/10 dark:bg-white/10 items-center justify-center text-xs">✏️</button>
                     </div>
                     <div class="${dept.bannerColor || 'bg-[#3B66B8]'} px-4 py-4 flex flex-col items-center text-white">
-                        <img src="${dept.avatar}" onerror="this.src=FALLBACK_CEO_AVATAR" alt="${displayManager}" class="w-14 h-14 rounded-full object-cover object-top border-2 border-white/80 shadow-md mb-2">
-                        <span class="text-xs font-bold">${displayManager}</span>
+                        <img src="${dept.avatar}" onerror="this.src=FALLBACK_CEO_AVATAR" alt="${escapeHtml(displayManager)}" class="w-14 h-14 rounded-full object-cover object-top border-2 border-white/80 shadow-md mb-2">
+                        <span class="text-xs font-bold">${escapeHtml(displayManager)}</span>
                     </div>
                     <div class="p-3.5 flex-1 flex flex-col justify-between bg-white dark:bg-[#242E42]">
                         <div class="space-y-1">${teamsHtml}</div>
@@ -1660,49 +1599,30 @@
             const nav = document.getElementById('bottom-nav');
             if (!nav) return;
             const isEn = currentLang === 'en';
-            let html = `
-                <button onclick="goHome()" class="flex flex-col items-center justify-center text-indigo-600 dark:text-indigo-400 py-1 px-3 shrink-0">
-                    <span class="text-base">🏠</span>
-                    <span class="text-[10px] font-bold">${isEn ? 'Home' : '홈'}</span>
-                </button>
-            `;
+            let html = `<button onclick="goHome()" class="flex flex-col items-center justify-center text-indigo-600 dark:text-indigo-400 py-1 px-3 shrink-0"><span class="text-base">🏠</span><span class="text-[10px] font-bold">${isEn ? 'Home' : '홈'}</span></button>`;
             departments.forEach(dept => {
                 dept.teams.forEach(team => {
                     const label = isEn ? (team.engName || team.name) : team.name;
-                    html += `
-                        <button onclick="switchTab('${team.id}', '${label}', '${team.url || ''}')" class="flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-white py-1 px-2.5 shrink-0">
-                            <span class="text-xs font-semibold truncate max-w-[96px]">${label}</span>
-                        </button>
-                    `;
+                    html += `<button onclick="switchTab('${team.id}', '${label}', '${team.url || ''}')" class="flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-white py-1 px-2.5 shrink-0"><span class="text-xs font-semibold truncate max-w-[96px]">${escapeHtml(label)}</span></button>`;
                 });
             });
             nav.innerHTML = html;
         }
 
         function switchTab(tabId, title, url) {
-            if (!url || !url.trim()) {
-                showToast(`'${title}' 연결 URL이 설정되지 않았습니다.`);
-                return;
-            }
+            if (!url || !url.trim()) { showToast(`'${title}' 연결 URL이 설정되지 않았습니다.`); return; }
             document.getElementById('current-system-title').innerText = title;
             document.getElementById('view-home').classList.add('hidden');
             document.getElementById('view-iframe').classList.remove('hidden');
             document.getElementById('edit-mode-btn').classList.add('hidden');
             const backBtn = document.getElementById('back-btn');
-            backBtn.classList.remove('hidden');
-            backBtn.classList.add('flex');
-
+            backBtn.classList.remove('hidden'); backBtn.classList.add('flex');
             const isDark = document.documentElement.classList.contains('dark');
             const targetTheme = isDark ? 'dark' : 'light';
             const u = new URL(url, window.location.origin);
-            u.searchParams.set('theme', targetTheme);
-            u.searchParams.set('mode', targetTheme);
-            u.hash = targetTheme;
-
+            u.searchParams.set('theme', targetTheme); u.searchParams.set('mode', targetTheme); u.hash = targetTheme;
             const iframe = document.getElementById('active-iframe');
-            if (iframe.src !== u.toString()) {
-                iframe.src = u.toString();
-            }
+            if (iframe.src !== u.toString()) iframe.src = u.toString();
             syncIframeThemeState();
         }
 
@@ -1711,8 +1631,7 @@
             document.getElementById('view-iframe').classList.add('hidden');
             document.getElementById('view-home').classList.remove('hidden');
             const backBtn = document.getElementById('back-btn');
-            backBtn.classList.remove('flex');
-            backBtn.classList.add('hidden');
+            backBtn.classList.remove('flex'); backBtn.classList.add('hidden');
             document.getElementById('edit-mode-btn').classList.remove('hidden');
             document.getElementById('active-iframe').src = '';
         }
@@ -1721,48 +1640,29 @@
             const isDark = document.documentElement.classList.contains('dark');
             const iframe = document.getElementById('active-iframe');
             const forceBtn = document.getElementById('iframe-force-toggle-btn');
-
             if (iframe) {
                 iframe.style.backgroundColor = isDark ? '#0B111E' : '#FFFFFF';
                 iframe.style.colorScheme = isDark ? 'dark' : 'light';
-                if (isDark && iframeForceDark) {
-                    iframe.classList.add('iframe-force-invert');
-                } else {
-                    iframe.classList.remove('iframe-force-invert');
-                }
-                try {
-                    if (iframe.contentWindow) {
-                        iframe.contentWindow.postMessage({ type: 'SEA_THEME_SYNC', theme: isDark ? 'dark' : 'light', isDark }, '*');
-                    }
-                } catch (e) {}
+                iframe.classList.toggle('iframe-force-invert', Boolean(isDark && iframeForceDark));
+                try { iframe.contentWindow?.postMessage({ type: 'SEA_THEME_SYNC', theme: isDark ? 'dark' : 'light', isDark }, '*'); } catch (e) {}
             }
-
-            if (forceBtn) {
-                forceBtn.innerText = iframeForceDark ? '강제 다크 반전: ON' : '강제 다크 반전: OFF';
-            }
+            if (forceBtn) forceBtn.innerText = iframeForceDark ? '강제 다크 반전: ON' : '강제 다크 반전: OFF';
         }
 
-        function toggleIframeForceDark() {
-            iframeForceDark = !iframeForceDark;
-            syncIframeThemeState();
-        }
+        function toggleIframeForceDark() { iframeForceDark = !iframeForceDark; syncIframeThemeState(); }
 
         function toggleDarkMode() {
-            const html = document.documentElement;
-            const isNowDark = !html.classList.contains('dark');
-            html.classList.toggle('dark', isNowDark);
+            const isNowDark = !document.documentElement.classList.contains('dark');
+            document.documentElement.classList.toggle('dark', isNowDark);
             document.getElementById('dark-icon').innerText = isNowDark ? '☀️' : '🌙';
             document.getElementById('dark-label').innerText = isNowDark ? '라이트' : '다크';
-
             const viewIframe = document.getElementById('view-iframe');
             const iframe = document.getElementById('active-iframe');
             if (viewIframe && !viewIframe.classList.contains('hidden') && iframe && iframe.src) {
                 try {
                     const u = new URL(iframe.src);
                     const t = isNowDark ? 'dark' : 'light';
-                    u.searchParams.set('theme', t);
-                    u.searchParams.set('mode', t);
-                    u.hash = t;
+                    u.searchParams.set('theme', t); u.searchParams.set('mode', t); u.hash = t;
                     iframe.src = u.toString();
                 } catch (e) {}
             }
@@ -1780,24 +1680,19 @@
         function toggleEditMode() {
             isEditMode = !isEditMode;
             document.getElementById('edit-btn-label').innerText = isEditMode ? '개편 완료' : '조직 개편';
-            if (isEditMode) {
-                showToast('조직 개편 모드: 부서 또는 하위 팀 옆 ✏️ 버튼을 눌러 이름을 수정하세요.');
-            } else {
-                saveToStorage();
-            }
+            if (isEditMode) showToast('조직 개편 모드: 부서 또는 하위 팀 옆 ✏️ 버튼을 눌러 이름을 수정하세요.');
+            else saveToStorage();
             renderDepartments();
         }
 
         function openEditModal(deptId) {
-            activeDeptId = deptId;
-            modalAction = 'EDIT_DEPT';
-            const dept = departments.find(d => d.id === deptId);
-            if (!dept) return;
+            activeDeptId = deptId; modalAction = 'EDIT_DEPT';
+            const dept = departments.find(d => d.id === deptId); if (!dept) return;
             document.getElementById('modal-title').innerText = `${dept.name} 수정`;
             document.getElementById('modal-form-content').innerHTML = `
-                <div><label class="block font-bold mb-1">부서명</label><input id="field-dept-name" value="${dept.name}" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
-                <div><label class="block font-bold mb-1">영문 표기</label><input id="field-dept-eng" value="${dept.engName || ''}" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
-                <div><label class="block font-bold mb-1">매니저</label><input id="field-dept-manager" value="${dept.manager}" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
+                <div><label class="block font-bold mb-1">부서명</label><input id="field-dept-name" value="${escapeHtml(dept.name)}" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
+                <div><label class="block font-bold mb-1">영문 표기</label><input id="field-dept-eng" value="${escapeHtml(dept.engName || '')}" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
+                <div><label class="block font-bold mb-1">매니저</label><input id="field-dept-manager" value="${escapeHtml(dept.manager)}" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
                 <div><label class="block font-bold mb-1">매니저 성별 음성</label><select id="field-dept-gender" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"><option value="female" ${dept.gender === 'female' ? 'selected' : ''}>여성 음성</option><option value="male" ${dept.gender === 'male' ? 'selected' : ''}>남성 음성</option></select></div>
                 <div class="pt-2 flex justify-between"><button onclick="resetDefaultOrg()" class="underline text-xs text-slate-400">기본값 복원</button><button onclick="confirmDeleteDepartment('${deptId}')" class="text-rose-500 font-bold text-xs">부서 삭제</button></div>
             `;
@@ -1805,8 +1700,7 @@
         }
 
         function openAddDeptModal() {
-            activeDeptId = null;
-            modalAction = 'ADD_DEPT';
+            activeDeptId = null; modalAction = 'ADD_DEPT';
             document.getElementById('modal-title').innerText = '새 부서 신설';
             document.getElementById('modal-form-content').innerHTML = `
                 <div><label class="block font-bold mb-1">신설 부서명</label><input id="field-dept-name" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
@@ -1819,57 +1713,34 @@
         }
 
         function openAddTeamModal(deptId) {
-            activeDeptId = deptId;
-            activeTeamId = null;
-            modalAction = 'ADD_TEAM';
+            activeDeptId = deptId; activeTeamId = null; modalAction = 'ADD_TEAM';
             document.getElementById('modal-title').innerText = '하위 팀 추가';
             document.getElementById('modal-form-content').innerHTML = `
-                <div><label class="block font-bold mb-1">하위 팀명 (국문)</label><input id="field-team-name" placeholder="예: 시간표 시스템" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
-                <div><label class="block font-bold mb-1">하위 팀명 (영문 표기 - 선택)</label><input id="field-team-eng" placeholder="예: Timetable System" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
-                <div><label class="block font-bold mb-1">연결 URL (GitHub Pages 등)</label><input id="field-team-url" placeholder="https://realtorgi.github.io/..." class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
+                <div><label class="block font-bold mb-1">하위 팀명 (국문)</label><input id="field-team-name" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
+                <div><label class="block font-bold mb-1">하위 팀명 (영문 표기 - 선택)</label><input id="field-team-eng" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
+                <div><label class="block font-bold mb-1">연결 URL</label><input id="field-team-url" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
             `;
             document.getElementById('edit-modal').classList.remove('hidden');
         }
 
         function openEditTeamModal(deptId, teamId) {
-            const dept = departments.find(d => d.id === deptId);
-            if (!dept) return;
-            const team = dept.teams.find(t => t.id === teamId);
-            if (!team) return;
-
-            activeDeptId = deptId;
-            activeTeamId = teamId;
-            modalAction = 'EDIT_TEAM';
+            const dept = departments.find(d => d.id === deptId); if (!dept) return;
+            const team = dept.teams.find(t => t.id === teamId); if (!team) return;
+            activeDeptId = deptId; activeTeamId = teamId; modalAction = 'EDIT_TEAM';
             document.getElementById('modal-title').innerText = `'${team.name}' 하위 팀 수정`;
             document.getElementById('modal-form-content').innerHTML = `
-                <div>
-                    <label class="block font-bold mb-1">하위 팀명 (국문)</label>
-                    <input id="field-team-name" value="${team.name || ''}" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl">
-                </div>
-                <div>
-                    <label class="block font-bold mb-1">하위 팀명 (영문 표기)</label>
-                    <input id="field-team-eng" value="${team.engName || ''}" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl">
-                </div>
-                <div>
-                    <label class="block font-bold mb-1">연결 URL</label>
-                    <input id="field-team-url" value="${team.url || ''}" placeholder="https://realtorgi.github.io/..." class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl">
-                </div>
+                <div><label class="block font-bold mb-1">하위 팀명 (국문)</label><input id="field-team-name" value="${escapeHtml(team.name || '')}" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
+                <div><label class="block font-bold mb-1">하위 팀명 (영문 표기)</label><input id="field-team-eng" value="${escapeHtml(team.engName || '')}" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
+                <div><label class="block font-bold mb-1">연결 URL</label><input id="field-team-url" value="${escapeHtml(team.url || '')}" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
             `;
             document.getElementById('edit-modal').classList.remove('hidden');
-            setTimeout(() => {
-                const input = document.getElementById('field-team-name');
-                if (input) input.focus();
-            }, 60);
         }
 
         function moveTeamOrder(deptId, index, direction) {
-            const dept = departments.find(d => d.id === deptId);
-            if (!dept) return;
+            const dept = departments.find(d => d.id === deptId); if (!dept) return;
             const targetIdx = index + direction;
             if (targetIdx < 0 || targetIdx >= dept.teams.length) return;
-            const temp = dept.teams[index];
-            dept.teams[index] = dept.teams[targetIdx];
-            dept.teams[targetIdx] = temp;
+            [dept.teams[index], dept.teams[targetIdx]] = [dept.teams[targetIdx], dept.teams[index]];
             saveToStorage();
         }
 
@@ -1895,24 +1766,14 @@
                 const tName = document.getElementById('field-team-name').value.trim();
                 const tEng = document.getElementById('field-team-eng')?.value.trim() || '';
                 const tUrl = document.getElementById('field-team-url').value.trim();
-                if (d && tName) {
-                    d.teams.push({ id: 't_' + Date.now(), name: tName, engName: tEng, url: tUrl });
-                    showToast(`'${tName}' 하위 팀이 추가되었습니다.`);
-                }
+                if (d && tName) d.teams.push({ id: 't_' + Date.now(), name: tName, engName: tEng, url: tUrl });
             } else if (modalAction === 'EDIT_TEAM') {
                 const d = departments.find(x => x.id === activeDeptId);
-                if (d) {
-                    const t = d.teams.find(x => x.id === activeTeamId);
-                    const newName = document.getElementById('field-team-name').value.trim();
-                    const newEng = document.getElementById('field-team-eng')?.value.trim() || '';
-                    const newUrl = document.getElementById('field-team-url').value.trim();
-                    if (t && newName) {
-                        t.name = newName;
-                        t.engName = newEng;
-                        t.url = newUrl;
-                        showToast(`'${newName}' 정보가 수정되었습니다.`);
-                    }
-                }
+                const t = d?.teams.find(x => x.id === activeTeamId);
+                const newName = document.getElementById('field-team-name').value.trim();
+                const newEng = document.getElementById('field-team-eng')?.value.trim() || '';
+                const newUrl = document.getElementById('field-team-url').value.trim();
+                if (t && newName) { t.name = newName; t.engName = newEng; t.url = newUrl; }
             }
             saveToStorage();
             closeModal();
@@ -1920,10 +1781,7 @@
 
         function deleteTeam(deptId, teamId) {
             const d = departments.find(x => x.id === deptId);
-            if (d) {
-                d.teams = d.teams.filter(t => t.id !== teamId);
-                saveToStorage();
-            }
+            if (d) { d.teams = d.teams.filter(t => t.id !== teamId); saveToStorage(); }
         }
 
         function confirmDeleteDepartment(deptId) {
@@ -1931,59 +1789,33 @@
             document.getElementById('confirm-msg').innerText = '해당 부서를 삭제하시겠습니까?';
             document.getElementById('confirm-yes-btn').onclick = () => {
                 departments = departments.filter(d => d.id !== deptId);
-                saveToStorage();
-                closeConfirmModal();
+                saveToStorage(); closeConfirmModal();
             };
             document.getElementById('confirm-modal').classList.remove('hidden');
         }
 
-        function closeConfirmModal() {
-            document.getElementById('confirm-modal').classList.add('hidden');
-        }
-
-        function resetDefaultOrg() {
-            departments = JSON.parse(JSON.stringify(defaultDepartments));
-            saveToStorage();
-            closeModal();
-        }
-
-        function closeModal() {
-            document.getElementById('edit-modal').classList.add('hidden');
-        }
-
-        function triggerCeoPhotoUpload() {
-            document.getElementById('ceo-photo-input').click();
-        }
+        function closeConfirmModal() { document.getElementById('confirm-modal').classList.add('hidden'); }
+        function resetDefaultOrg() { departments = JSON.parse(JSON.stringify(defaultDepartments)); saveToStorage(); closeModal(); }
+        function closeModal() { document.getElementById('edit-modal').classList.add('hidden'); }
+        function triggerCeoPhotoUpload() { document.getElementById('ceo-photo-input').click(); }
 
         function handleCeoPhotoSelected(event) {
-            const file = event.target.files[0];
-            if (!file) return;
+            const file = event.target.files[0]; if (!file) return;
             const reader = new FileReader();
             reader.onload = e => {
                 const img = new Image();
                 img.onload = () => {
                     const canvas = document.createElement('canvas');
                     const maxSize = 240;
-                    let w = img.width;
-                    let h = img.height;
-                    if (w > h && w > maxSize) {
-                        h = Math.round((h * maxSize) / w);
-                        w = maxSize;
-                    } else if (h > maxSize) {
-                        w = Math.round((w * maxSize) / h);
-                        h = maxSize;
-                    }
-                    canvas.width = w;
-                    canvas.height = h;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(img, 0, 0, w, h);
+                    let w = img.width, h = img.height;
+                    if (w > h && w > maxSize) { h = Math.round((h * maxSize) / w); w = maxSize; }
+                    else if (h > maxSize) { w = Math.round((w * maxSize) / h); h = maxSize; }
+                    canvas.width = w; canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
                     const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
-
                     document.getElementById('ceo-header-img').src = compressedDataUrl;
                     document.getElementById('ceo-main-img').src = compressedDataUrl;
-                    if (window.saveCloudPortalState) {
-                        window.saveCloudPortalState({ ceoPhoto: compressedDataUrl });
-                    }
+                    window.saveCloudPortalState?.({ ceoPhoto: compressedDataUrl });
                     showToast('원장님 프로필 사진이 클라우드에 저장되었습니다.');
                 };
                 img.src = e.target.result;
@@ -1991,32 +1823,15 @@
             reader.readAsDataURL(file);
         }
 
-        function saveToStorage() {
-            window.departments = departments;
-            renderAll();
-            if (window.saveCloudPortalState) {
-                window.saveCloudPortalState();
-            }
-        }
-
-        function saveReportsToStorage() {
-            window.reports = reports;
-            renderAll();
-            if (window.saveCloudPortalState) {
-                window.saveCloudPortalState();
-            }
-        }
+        function saveToStorage() { window.departments = departments; renderAll(); window.saveCloudPortalState?.(); }
+        function saveReportsToStorage() { window.reports = reports; renderAll(); window.saveCloudPortalState?.(); }
 
         function updateUnreadBadge() {
-            const unread = reports.filter(r => !r.checked).length + (window.automatedTeamReports || []).length;
+            const unread = safeGetAllReports().filter(r => !r.checked).length;
             const badge = document.getElementById('total-unread-badge');
             if (!badge) return;
-            if (unread > 0) {
-                badge.innerText = unread;
-                badge.classList.remove('hidden');
-            } else {
-                badge.classList.add('hidden');
-            }
+            if (unread > 0) { badge.innerText = unread; badge.classList.remove('hidden'); }
+            else badge.classList.add('hidden');
         }
 
         function renderAll() {
@@ -2033,31 +1848,19 @@
         window.showToast = showToast;
 
         window.addEventListener('DOMContentLoaded', () => {
-            if ('speechSynthesis' in window) {
-                window.speechSynthesis.getVoices();
-                window.speechSynthesis.onvoiceschanged = () => {
+            try {
+                if ('speechSynthesis' in window) {
                     window.speechSynthesis.getVoices();
-                };
-            }
+                    window.speechSynthesis.onvoiceschanged = () => { try { window.speechSynthesis.getVoices(); } catch (e) {} };
+                }
+            } catch (e) {}
 
             departments = JSON.parse(JSON.stringify(defaultDepartments));
-            reports = [
-                {
-                    id: 'rep_init_1',
-                    deptId: 'dept2',
-                    manager: '지훈 매니저',
-                    type: '숙제 미완료 보고',
-                    content: '중등부 B반 숙제 미제출 학생 2명 알림 발송 완료',
-                    date: getTodayDateKey() + ' 08:30',
-                    checked: false,
-                    feedback: ''
-                }
-            ];
+            reports = [];
             window.departments = departments;
             window.reports = reports;
 
-            const isDark = true;
-            document.documentElement.classList.toggle('dark', isDark);
+            document.documentElement.classList.toggle('dark', true);
             document.getElementById('dark-icon').innerText = '☀️';
             document.getElementById('dark-label').innerText = '라이트';
 
@@ -2071,9 +1874,7 @@
 
             syncIframeThemeState();
             renderAll();
-
-            const lockInput = document.getElementById('portal-lock-input');
-            if (lockInput) lockInput.focus();
+            document.getElementById('portal-lock-input')?.focus();
         });
     </script>
 </body>
