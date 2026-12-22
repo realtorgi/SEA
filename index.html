@@ -515,13 +515,24 @@
                         ...rep,
                         id: key,
                         automatic: true,
-                        checked: Boolean(meta.checked),
+                        checked: Object.prototype.hasOwnProperty.call(meta, 'checked') ? Boolean(meta.checked) : Boolean(rep.checked),
                         feedback: typeof meta.feedback === 'string' ? meta.feedback : (rep.feedback || '')
                     };
                 })
                 .filter(isReportVisibleByTime);
 
-            const manualList = (window.reports || []).filter(isReportVisibleByTime);
+            const manualList = (window.reports || [])
+                .map(rep => {
+                    const key = rep.id;
+                    const meta = key && metaMap[key] ? metaMap[key] : null;
+                    if (!meta) return rep;
+                    return {
+                        ...rep,
+                        checked: Object.prototype.hasOwnProperty.call(meta, 'checked') ? Boolean(meta.checked) : Boolean(rep.checked),
+                        feedback: typeof meta.feedback === 'string' ? meta.feedback : (rep.feedback || '')
+                    };
+                })
+                .filter(isReportVisibleByTime);
             return [...manualList, ...autoList];
         }
         window.getAllReports = getAllReports;
@@ -1492,32 +1503,26 @@
         }
 
         function toggleReportChecked(repId, isAuto = false) {
-            if (isAuto) {
-                window.autoReportMeta = window.autoReportMeta || {};
-                const prev = window.autoReportMeta[repId] || {};
-                const nextChecked = !prev.checked;
-                window.autoReportMeta[repId] = { ...prev, checked: nextChecked };
-                saveReportsToStorage();
-                renderReportList();
-                showToast(nextChecked ? '처리 완료 내역으로 이동되었습니다.' : '미확인 보고로 되돌렸습니다.');
-                return;
-            }
+            const allList = safeGetAllReports();
+            const currentItem = allList.find(r => String(r.id) === String(repId));
+            const nextChecked = currentItem ? !currentItem.checked : true;
+
+            // 1. 일반 보고 목록(window.reports / reports)에 있으면 직접 갱신
             const list = Array.isArray(window.reports) && window.reports.length ? window.reports : reports;
             const rep = list.find(r => String(r.id) === String(repId));
             if (rep) {
-                rep.checked = !rep.checked;
+                rep.checked = nextChecked;
                 reports = list;
                 window.reports = list;
-                saveReportsToStorage();
-                renderReportList();
-                showToast(rep.checked ? '처리 완료 내역으로 이동되었습니다.' : '미확인 보고로 되돌렸습니다.');
-                return;
             }
-            // fallback: 자동 보고 메타데이터로 처리
-            window.autoReportMeta = window.autoReportMeta || {};
-            const prev = window.autoReportMeta[repId] || {};
-            const nextChecked = !prev.checked;
-            window.autoReportMeta[repId] = { ...prev, checked: nextChecked };
+
+            // 2. 자동 보고 또는 메타데이터 오버라이드에도 동일하게 반영
+            if (isAuto || !rep || (rep && rep.automatic)) {
+                window.autoReportMeta = window.autoReportMeta || {};
+                const prev = window.autoReportMeta[repId] || {};
+                window.autoReportMeta[repId] = { ...prev, checked: nextChecked };
+            }
+
             saveReportsToStorage();
             renderReportList();
             showToast(nextChecked ? '처리 완료 내역으로 이동되었습니다.' : '미확인 보고로 되돌렸습니다.');
