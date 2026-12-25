@@ -50,8 +50,8 @@
                 background-color: #cbd5e1;
                 position: absolute;
                 top: -24px;
-                left: 8%;
-                right: 8%;
+                left: 7%;
+                right: 7%;
             }
             .dark .org-line-h {
                 background-color: #334155;
@@ -221,9 +221,9 @@
                 <div class="hidden lg:block org-line-v-center"></div>
             </div>
 
-            <div class="w-full max-w-[1500px] relative pb-24">
+            <div class="w-full max-w-[1680px] relative pb-24">
                 <div id="org-bridge-h" class="hidden lg:block org-line-h"></div>
-                <div id="departments-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-5 relative"></div>
+                <div id="departments-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-4 relative"></div>
             </div>
         </div>
 
@@ -298,7 +298,7 @@
 
             <div class="p-6 overflow-y-auto space-y-5 flex-1 text-xs">
                 <div class="bg-slate-50 dark:bg-[#0D1424] rounded-2xl p-6 border border-slate-200 dark:border-slate-800">
-                    <div id="round-table-seats" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 items-center justify-items-center"></div>
+                    <div id="round-table-seats" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-3 items-center justify-items-center"></div>
                 </div>
 
                 <div id="active-speaker-card" class="bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/70 rounded-2xl p-4 space-y-2">
@@ -429,7 +429,7 @@
         };
 
         const teamReportProjects = [
-            { id: 'main', projectId: 'seattlegi', config: HARDCODED_FIREBASE_CONFIG, reportIds: ['dept1', 'dept2', 'dept3', 'dept4', 'dept5', 'dept6'] }
+            { id: 'main', projectId: 'seattlegi', config: HARDCODED_FIREBASE_CONFIG, reportIds: ['dept1', 'dept2', 'dept3', 'dept4', 'dept5', 'dept6', 'dept7'] }
         ];
 
         let db = null;
@@ -689,7 +689,7 @@
                         const data = snap.data();
                         let needsCloudUrlFix = false;
                         if (Array.isArray(data.departments) && data.departments.length > 0) {
-                            window.departments = data.departments.map(d => {
+                            let loadedDepts = data.departments.map(d => {
                                 const def = window.defaultDepartments.find(x => x.id === d.id);
                                 const fixedTeams = Array.isArray(d.teams) ? d.teams.map(t => {
                                     const isConsultTeam = t.id === 't9' || t.name === '상담 일지 관리' || (t.url && t.url.includes('realtorgi.github.io/consulting'));
@@ -715,6 +715,25 @@
                                 }
                                 return { ...d, teams: fixedTeams, gender: d.gender || (def ? def.gender : 'female') };
                             });
+
+                            // 글로벌버디팀(dept7) 자동 추가 및 학부모상담팀(dept6) 다음으로 순서 보정
+                            if (!loadedDepts.some(d => d.id === 'dept7')) {
+                                const buddyDef = window.defaultDepartments.find(x => x.id === 'dept7');
+                                if (buddyDef) {
+                                    loadedDepts.push(JSON.parse(JSON.stringify(buddyDef)));
+                                    needsCloudUrlFix = true;
+                                }
+                            }
+                            const d6Idx = loadedDepts.findIndex(d => d.id === 'dept6');
+                            const d7Idx = loadedDepts.findIndex(d => d.id === 'dept7');
+                            const d5Idx = loadedDepts.findIndex(d => d.id === 'dept5');
+                            if (d6Idx !== -1 && d7Idx !== -1 && d5Idx !== -1 && (d7Idx > d5Idx || d7Idx !== d6Idx + 1)) {
+                                const buddyItem = loadedDepts.splice(d7Idx, 1)[0];
+                                const newD6Idx = loadedDepts.findIndex(d => d.id === 'dept6');
+                                loadedDepts.splice(newD6Idx + 1, 0, buddyItem);
+                                needsCloudUrlFix = true;
+                            }
+                            window.departments = loadedDepts;
                         }
                         if (Array.isArray(data.reports)) {
                             window.reports = data.reports.filter(r => r && r.id !== 'rep_init_1');
@@ -950,6 +969,20 @@
                 teams: [
                     { id: 't9', name: '상담 일지 관리', engName: 'Consultation Records', url: 'https://realtorgi.github.io/interview' },
                     { id: 't13', name: '학원입학대기생관리', engName: 'Enrollment Waitlist', url: 'https://realtorgi.github.io/waitinglist' }
+                ]
+            },
+            {
+                id: 'dept7',
+                name: '글로벌버디팀',
+                engName: '(Global Buddy)',
+                manager: '민지 매니저',
+                engManager: 'Manager Minji',
+                gender: 'female',
+                bannerColor: 'bg-[#0D9488]',
+                avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
+                teams: [
+                    { id: 't15', name: '버디 미션 현황', engName: 'Buddy Mission Board', url: 'https://realtorgi.github.io/SEA/buddy/' },
+                    { id: 't16', name: 'Zoom 화상 수업', engName: 'Zoom Live Session', url: 'https://realtorgi.github.io/SEA/buddy/' }
                 ]
             },
             {
@@ -1507,7 +1540,6 @@
             const currentItem = allList.find(r => String(r.id) === String(repId));
             const nextChecked = currentItem ? !currentItem.checked : true;
 
-            // 1. 일반 보고 목록(window.reports / reports)에 있으면 직접 갱신
             const list = Array.isArray(window.reports) && window.reports.length ? window.reports : reports;
             const rep = list.find(r => String(r.id) === String(repId));
             if (rep) {
@@ -1516,7 +1548,6 @@
                 window.reports = list;
             }
 
-            // 2. 자동 보고 또는 메타데이터 오버라이드에도 동일하게 반영
             if (isAuto || !rep || (rep && rep.automatic)) {
                 window.autoReportMeta = window.autoReportMeta || {};
                 const prev = window.autoReportMeta[repId] || {};
@@ -1553,8 +1584,9 @@
                                 : totalItems === 3 ? 'lg:grid-cols-3 max-w-4xl mx-auto'
                                 : totalItems === 4 ? 'lg:grid-cols-4 max-w-5xl mx-auto'
                                 : totalItems === 5 ? 'lg:grid-cols-5 max-w-6xl mx-auto'
-                                : 'lg:grid-cols-6';
-            container.className = `grid grid-cols-1 md:grid-cols-2 ${gridColsClass} gap-5 relative`;
+                                : totalItems === 6 ? 'lg:grid-cols-6'
+                                : 'lg:grid-cols-7';
+            container.className = `grid grid-cols-1 md:grid-cols-2 ${gridColsClass} gap-4 relative`;
 
             departments.forEach(dept => {
                 const isEn = currentLang === 'en';
@@ -1733,7 +1765,7 @@
                 <div><label class="block font-bold mb-1">영문 표기</label><input id="field-dept-eng" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
                 <div><label class="block font-bold mb-1">매니저</label><input id="field-dept-manager" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"></div>
                 <div><label class="block font-bold mb-1">매니저 성별 음성</label><select id="field-dept-gender" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"><option value="female">여성 음성</option><option value="male">남성 음성</option></select></div>
-                <div><label class="block font-bold mb-1">배너 색상</label><select id="field-dept-color" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"><option value="bg-[#3B66B8]">블루</option><option value="bg-[#2C7A7B]">틸</option><option value="bg-[#5B478A]">퍼플</option></select></div>
+                <div><label class="block font-bold mb-1">배너 색상</label><select id="field-dept-color" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl"><option value="bg-[#3B66B8]">블루</option><option value="bg-[#2C7A7B]">틸</option><option value="bg-[#0D9488]">에메랄드 틸</option><option value="bg-[#5B478A]">퍼플</option></select></div>
             `;
             document.getElementById('edit-modal').classList.remove('hidden');
         }
