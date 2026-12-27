@@ -152,11 +152,6 @@
         </div>
 
         <div class="flex items-center space-x-1.5 sm:space-x-2.5 overflow-x-auto no-scrollbar">
-            <button onclick="playSecretaryBriefing(true)" title="여성 비서 레오 음성 브리핑" class="hidden sm:flex items-center space-x-1 text-xs bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 px-2.5 py-1.5 rounded-lg font-bold border border-sky-200 dark:border-sky-700/60 transition shrink-0">
-                <span>🎧</span>
-                <span>레오 브리핑</span>
-            </button>
-
             <button onclick="openLeoChatModal()" id="leo-chat-open-btn" title="레오와 실시간 음성 대화 (턴제)" class="flex items-center space-x-1 text-xs bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1.5 rounded-lg font-extrabold border border-indigo-500 shadow-sm shadow-indigo-600/25 transition shrink-0">
                 <span>💬</span>
                 <span>레오 대화</span>
@@ -491,7 +486,7 @@
                 <div class="flex items-center justify-between gap-2 flex-wrap">
                     <div class="flex items-center gap-2 flex-wrap">
                         <button id="leo-chat-voice-btn" type="button" onclick="toggleLeoLiveVoice()" class="px-3 py-1.5 rounded-xl bg-sky-100 hover:bg-sky-200 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-700/60 text-xs font-bold">🔊 음성 켜짐</button>
-                        <button type="button" onclick="playLeoChatBriefing()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs font-bold">🎧 먼저 브리핑 듣기</button>
+                        <button id="leo-chat-refresh-db-btn" type="button" onclick="refreshLeoDeptLiveFromUi()" title="부서별 실시간 DB 다시 읽기" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700/60 text-xs font-bold">🔄 실시간 새로고침</button>
                     </div>
                     <button type="button" onclick="handleLeoStopCommand()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 text-xs font-bold">⏹ 정지</button>
                 </div>
@@ -739,6 +734,8 @@
                     import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
                 ]);
                 firestoreMod = fsMod;
+                portalAppModRef = appMod;
+                portalAuthModRef = authMod;
                 const { initializeApp } = appMod;
                 const { getAuth, signInAnonymously, signInWithCustomToken } = authMod;
                 const { initializeFirestore, onSnapshot } = fsMod;
@@ -792,67 +789,15 @@
                 onSnapshot(stateDocRef, async (snap) => {
                     if (snap.exists()) {
                         const data = snap.data();
+                        // 사용자가 '조직 개편'에서 부서/하위 팀을 직접 바꾼 뒤에는(orgCustomized)
+                        // 클라우드 동기화가 삭제·이름 변경·순서를 되돌리지 않습니다.
+                        const orgCustomized = Boolean(data.orgCustomized) || Boolean(window.__orgCustomizedByUser);
+                        window.__orgCustomizedByUser = orgCustomized;
                         let needsCloudUrlFix = false;
                         if (Array.isArray(data.departments) && data.departments.length > 0) {
-                            let loadedDepts = data.departments.map(d => {
-                                const def = window.defaultDepartments.find(x => x.id === d.id);
-                                const fixedTeams = Array.isArray(d.teams) ? d.teams.map(t => {
-                                    const isConsultTeam = t.id === 't9' || t.name === '상담 일지 관리' || (t.url && t.url.includes('realtorgi.github.io/consulting'));
-                                    if (isConsultTeam && (!t.url || t.url.includes('realtorgi.github.io/consulting'))) {
-                                        needsCloudUrlFix = true;
-                                        return { ...t, url: 'https://realtorgi.github.io/interview' };
-                                    }
-                                    return t;
-                                }) : [];
-                                if (d.id === 'dept2' && !fixedTeams.some(t => t.id === 't11')) {
-                                    fixedTeams.push({ id: 't11', name: '숙제 미이행 학생관리', engName: 'Missing Homework Management', url: 'https://realtorgi.github.io/SEA/homework-missing/' });
-                                    needsCloudUrlFix = true;
-                                }
-                                // 글로벌버디팀(dept7) 중복 제거 + 3종(버디 미션 현황 / 전화 영어 레벨 테스트 / Zoom 화상 수업) 자동 복원
-                                const isBuddyDept = d.id === 'dept7' || d.name === '글로벌버디팀';
-                                if (isBuddyDept) {
-                                    const origJson = JSON.stringify(fixedTeams);
-                                    const canonicalBuddy = [
-                                        { id: 't15', name: '버디 미션 현황', engName: 'Buddy Mission Board', url: 'https://realtorgi.github.io/SEA/buddy/' },
-                                        { id: 't17', name: '전화 영어 레벨 테스트', engName: 'Phone English Level Test', url: 'https://realtorgi.github.io/SEA/phone-english/' },
-                                        { id: 't16', name: 'Zoom 화상 수업', engName: 'Zoom Live Session', url: 'https://realtorgi.github.io/SEA/buddy/' }
-                                    ];
-                                    const extras = fixedTeams.filter(t => t && !['버디 미션 현황', '전화 영어 레벨 테스트', 'Zoom 화상 수업'].includes(t.name) && !['Buddy Mission Board', 'Phone English Level Test', 'Zoom Live Session'].includes(t.engName) && !['t15', 't16', 't17'].includes(t.id));
-                                    fixedTeams.length = 0;
-                                    fixedTeams.push(...canonicalBuddy, ...extras);
-                                    if (JSON.stringify(fixedTeams) !== origJson) needsCloudUrlFix = true;
-                                }
-                                const restoredApps = {
-                                    dept4: { id: 't12', name: '오답노트 작성', engName: 'Wrong Answer Notes', url: 'https://realtorgi.github.io/wronganswernote' },
-                                    dept6: { id: 't13', name: '학원입학대기생관리', engName: 'Enrollment Waitlist', url: 'https://realtorgi.github.io/waitinglist' },
-                                    dept5: { id: 't14', name: '현 학원선생님들', engName: 'Current Teachers', url: 'https://realtorgi.github.io/teachers' }
-                                };
-                                const restoredApp = restoredApps[d.id];
-                                if (restoredApp && !fixedTeams.some(t => t.id === restoredApp.id || t.name === restoredApp.name)) {
-                                    fixedTeams.push(restoredApp);
-                                    needsCloudUrlFix = true;
-                                }
-                                return { ...d, teams: fixedTeams, gender: d.gender || (def ? def.gender : 'female') };
-                            });
-
-                            // 글로벌버디팀(dept7) 자동 추가 및 학부모상담팀(dept6) 다음으로 순서 보정
-                            if (!loadedDepts.some(d => d.id === 'dept7')) {
-                                const buddyDef = window.defaultDepartments.find(x => x.id === 'dept7');
-                                if (buddyDef) {
-                                    loadedDepts.push(JSON.parse(JSON.stringify(buddyDef)));
-                                    needsCloudUrlFix = true;
-                                }
-                            }
-                            const d6Idx = loadedDepts.findIndex(d => d.id === 'dept6');
-                            const d7Idx = loadedDepts.findIndex(d => d.id === 'dept7');
-                            const d5Idx = loadedDepts.findIndex(d => d.id === 'dept5');
-                            if (d6Idx !== -1 && d7Idx !== -1 && d5Idx !== -1 && (d7Idx > d5Idx || d7Idx !== d6Idx + 1)) {
-                                const buddyItem = loadedDepts.splice(d7Idx, 1)[0];
-                                const newD6Idx = loadedDepts.findIndex(d => d.id === 'dept6');
-                                loadedDepts.splice(newD6Idx + 1, 0, buddyItem);
-                                needsCloudUrlFix = true;
-                            }
-                            window.departments = loadedDepts;
+                            const normalized = leoNormalizeCloudDepartments(data.departments, orgCustomized);
+                            needsCloudUrlFix = normalized.needsFix;
+                            window.departments = normalized.departments;
                         }
                         if (Array.isArray(data.reports)) {
                             window.reports = data.reports.filter(r => r && r.id !== 'rep_init_1');
@@ -869,9 +814,9 @@
                             if (hImg) hImg.src = data.ceoPhoto;
                             if (mImg) mImg.src = data.ceoPhoto;
                         }
-                        if (data.timetableMap && typeof data.timetableMap === 'object') {
-                            cloudTimetableCache = data.timetableMap;
-                        }
+                        // 이전 버전이 iframe 표를 긁어 timetableMap에 시험대비표 같은 잘못된 값을 섞었습니다.
+                        // 시간표는 academicTimetableByDay(월~일 기준)를 쓰므로 클라우드 timetableMap은 읽지 않습니다.
+                        cloudTimetableCache = {};
                         window.renderAll();
                         if (needsCloudUrlFix) {
                             await window.saveCloudPortalState();
@@ -969,9 +914,777 @@
             window.saveCloudPortalState({ timetableMap: cloudTimetableCache });
         };
 
+        // =================================================================
+        // 🔧 클라우드 부서/하위 팀 구조 정리
+        // - 사용자가 '조직 개편'으로 바꾼 뒤(orgCustomized===true)에는 삭제·이름 변경·순서 변경을
+        //   절대 되돌리지 않습니다. (예전의 무조건 복원 로직이 조직 개편을 무력화했습니다.)
+        // - orgCustomized===false 일 때만 옛 잘못된 URL·옛 버디팀 표기를 한 번 정리합니다.
+        //   글로벌버디팀(dept7) = '버디 미션 현황'(t15) + '전화 영어'(t17) 딱 2개.
+        //   Zoom 화상 수업(t16)과 '전화 영어 레벨 테스트' 옛 표기는 자동 정리됩니다.
+        // =================================================================
+        function leoNormalizeCloudDepartments(rawDepartments, orgCustomized) {
+            let needsFix = false;
+            const loadedDepts = rawDepartments.map(d => {
+                const def = window.defaultDepartments.find(x => x.id === d.id);
+                let fixedTeams = Array.isArray(d.teams) ? d.teams.filter(Boolean).map(t => ({ ...t })) : [];
+                if (!orgCustomized) {
+                    fixedTeams = fixedTeams.map(t => {
+                        const isConsultTeam = t.id === 't9' || t.name === '상담 일지 관리' || (t.url && t.url.includes('realtorgi.github.io/consulting'));
+                        if (isConsultTeam && (!t.url || t.url.includes('realtorgi.github.io/consulting'))) {
+                            needsFix = true;
+                            return { ...t, url: 'https://realtorgi.github.io/interview' };
+                        }
+                        return t;
+                    });
+                    if (d.id === 'dept2' && !fixedTeams.some(t => t.id === 't11')) {
+                        fixedTeams.push({ id: 't11', name: '숙제 미이행 학생관리', engName: 'Missing Homework Management', url: 'https://realtorgi.github.io/homework-missing/' });
+                        needsFix = true;
+                    }
+                    const isBuddyDept = d.id === 'dept7' || d.name === '글로벌버디팀';
+                    if (isBuddyDept) {
+                        const origJson = JSON.stringify(fixedTeams);
+                        const canonicalBuddy = [
+                            { id: 't15', name: '버디 미션 현황', engName: 'Buddy Mission Board', url: 'https://realtorgi.github.io/buddy/' },
+                            { id: 't17', name: '전화 영어', engName: 'Phone English', url: 'https://realtorgi.github.io/SEA/phone-english/' }
+                        ];
+                        const legacyBuddyIds = ['t15', 't16', 't17'];
+                        const legacyBuddyNames = ['버디 미션 현황', '전화 영어 레벨 테스트', '전화 영어', 'Zoom 화상 수업', 'Buddy Mission Board', 'Phone English Level Test', 'Phone English', 'Zoom Live Session'];
+                        const extras = fixedTeams.filter(t => t && !legacyBuddyIds.includes(t.id) && !legacyBuddyNames.includes(t.name) && !legacyBuddyNames.includes(t.engName));
+                        fixedTeams.length = 0;
+                        fixedTeams.push(...canonicalBuddy, ...extras);
+                        if (JSON.stringify(fixedTeams) !== origJson) needsFix = true;
+                    }
+                    const restoredApps = {
+                        dept4: { id: 't12', name: '오답노트 작성', engName: 'Wrong Answer Notes', url: 'https://realtorgi.github.io/wronganswernote' },
+                        dept6: { id: 't13', name: '학원입학대기생관리', engName: 'Enrollment Waitlist', url: 'https://realtorgi.github.io/waitinglist' },
+                        dept5: { id: 't14', name: '현 학원선생님들', engName: 'Current Teachers', url: 'https://realtorgi.github.io/teachers' }
+                    };
+                    const restoredApp = restoredApps[d.id];
+                    if (restoredApp && !fixedTeams.some(t => t.id === restoredApp.id || t.name === restoredApp.name)) {
+                        fixedTeams.push(restoredApp);
+                        needsFix = true;
+                    }
+                }
+                return { ...d, teams: fixedTeams, gender: d.gender || (def ? def.gender : 'female') };
+            });
+            if (!orgCustomized) {
+                if (!loadedDepts.some(d => d.id === 'dept7')) {
+                    const buddyDef = window.defaultDepartments.find(x => x.id === 'dept7');
+                    if (buddyDef) {
+                        loadedDepts.push(JSON.parse(JSON.stringify(buddyDef)));
+                        needsFix = true;
+                    }
+                }
+                const d6Idx = loadedDepts.findIndex(d => d.id === 'dept6');
+                const d7Idx = loadedDepts.findIndex(d => d.id === 'dept7');
+                const d5Idx = loadedDepts.findIndex(d => d.id === 'dept5');
+                if (d6Idx !== -1 && d7Idx !== -1 && d5Idx !== -1 && (d7Idx > d5Idx || d7Idx !== d6Idx + 1)) {
+                    const buddyItem = loadedDepts.splice(d7Idx, 1)[0];
+                    const newD6Idx = loadedDepts.findIndex(d => d.id === 'dept6');
+                    loadedDepts.splice(newD6Idx + 1, 0, buddyItem);
+                    needsFix = true;
+                }
+            }
+            return { departments: loadedDepts, needsFix };
+        }
+        window.__seaNormalizeCloudDepartments = leoNormalizeCloudDepartments;
+
+        // =================================================================
+        // 📡 전 부서 실시간 DB 스냅샷 (💬 레오 대화 · 🎙️ 09:00 임원회의 · 👩 비서 노트 공용)
+        // - Firestore는 읽기 전용(getDoc/getDocs)만 사용하며 어떤 서브 앱 문서도 수정/삭제하지 않습니다.
+        // - isPortalUnlocked === false 이면 민감 데이터(급여·상담·학생 성적 등)는 절대 읽지 않고 즉시 리턴합니다.
+        // - seattlegi 프로젝트(숙제·상담·버디)는 포털 DB로, 나머지 학원 프로젝트(sea-timetable ·
+        //   sea-patten · seattle-english-prep · sea-payroll)는 공개 firebaseConfig 기반 보조 앱으로
+        //   읽기 전용 연결합니다.
+        // - sea-portal-private-sync(학원입학대기·리뷰·오답노트·선생님)는 Google 로그인 전용이라
+        //   연결하지 않고 '미연결'로 정직하게 표시합니다.
+        // =================================================================
+        const LEO_LIVE_CACHE_MS = 5 * 60 * 1000;
+        const LEO_LIVE_READ_TIMEOUT_MS = 12000;
+        const LEO_LIVE_EMPTY_KO = '실시간 데이터를 확인 중이거나 아직 등록된 기록이 없습니다.';
+        const LEO_LIVE_EMPTY_EN = 'Live data is still loading or no record is registered yet.';
+        let portalAppModRef = null;
+        let portalAuthModRef = null;
+        let cloudInitPromiseRef = null;
+        let leoLiveRefreshPromise = null;
+        const leoSecondaryDbPromises = {};
+
+        const LEO_SECONDARY_FIREBASE_CONFIGS = {
+            'sea-timetable': { apiKey: 'AIzaSyCLLlZm22Z2UPPBhbuT7qd-dmoDJ9Tklas', authDomain: 'sea-timetable.firebaseapp.com', projectId: 'sea-timetable', storageBucket: 'sea-timetable.firebasestorage.app', messagingSenderId: '303251364908', appId: '1:303251364908:web:c9e9d7389c9cc759748589' },
+            'sea-patten': { apiKey: 'AIzaSyAWDVumJr03-BKDDrGwr5qVhjwav3j6Ov0', authDomain: 'sea-patten.firebaseapp.com', projectId: 'sea-patten', storageBucket: 'sea-patten.firebasestorage.app', messagingSenderId: '417786307737', appId: '1:417786307737:web:dabf32b578e4e0f59e0408' },
+            'seattle-english-prep': { apiKey: 'AIzaSyCEeDxWeHhnyLKDr2IKg3gEDKUVxY25ySc', authDomain: 'seattle-english-prep.firebaseapp.com', projectId: 'seattle-english-prep', storageBucket: 'seattle-english-prep.firebasestorage.app', messagingSenderId: '343351040204', appId: '1:343351040204:web:21650c96f31dd346ae0a69' },
+            'sea-payroll': { apiKey: 'AIzaSyBFGI_PiJtyHGVQKkmwUiWoAaf_0nXHFVk', authDomain: 'sea-payroll.firebaseapp.com', projectId: 'sea-payroll', storageBucket: 'sea-payroll.appspot.com', messagingSenderId: '964376578947', appId: '1:964376578947:web:35ff98f0f254bbc73544b6' }
+        };
+        const LEO_SECONDARY_ANON_PROJECTS = ['sea-timetable', 'sea-patten'];
+
+        const LEO_LIVE_APPS = [
+            { key: 'classschedule', deptId: 'dept1', name: '수업 일정/진도', nameEn: 'Class Schedule & Progress', project: 'sea-timetable', access: 'secondary' },
+            { key: 'timetable', deptId: 'dept1', name: '시간표 시스템', nameEn: 'Timetable System', project: 'sea-timetable', access: 'secondary' },
+            { key: 'homework', deptId: 'dept2', name: '숙제 관리', nameEn: 'Homework Tracking', project: 'seattlegi', access: 'primary' },
+            { key: 'homework-missing', deptId: 'dept2', name: '숙제 미이행 학생관리', nameEn: 'Missing Homework Management', project: 'seattlegi', access: 'primary' },
+            { key: 'review', deptId: 'dept3', name: '리뷰/AI 시험 분석', nameEn: 'Review & AI Exam Analysis', project: 'sea-portal-private-sync', access: 'blocked' },
+            { key: 'pattern', deptId: 'dept3', name: '패턴/오답 분석', nameEn: 'Pattern & Error Analytics', project: 'sea-patten', access: 'secondary' },
+            { key: 'testprep', deptId: 'dept4', name: '내신대비', nameEn: 'School Exam Prep', project: 'seattle-english-prep', access: 'secondary' },
+            { key: 'wronganswernote', deptId: 'dept4', name: '오답노트 작성', nameEn: 'Wrong Answer Notes', project: 'sea-portal-private-sync', access: 'blocked' },
+            { key: 'interview', deptId: 'dept6', name: '상담 일지 관리', nameEn: 'Consultation Records', project: 'seattlegi', access: 'primary' },
+            { key: 'waitinglist', deptId: 'dept6', name: '학원입학대기생관리', nameEn: 'Enrollment Waitlist', project: 'sea-portal-private-sync', access: 'blocked' },
+            { key: 'buddy', deptId: 'dept7', name: '버디 미션 현황', nameEn: 'Buddy Mission Board', project: 'seattlegi', access: 'primary' },
+            { key: 'payroll', deptId: 'dept5', name: '급여 관리', nameEn: 'Payroll & Settlement', project: 'sea-payroll', access: 'secondary' },
+            { key: 'teachers', deptId: 'dept5', name: '현 학원선생님들', nameEn: 'Current Teachers', project: 'sea-portal-private-sync', access: 'blocked' }
+        ];
+
+        const LEO_LIVE_GRADE_ORDER = ['초5', '초6', '중1', '중2', '중3', '고1', '고2', '고3'];
+        const LEO_LIVE_CLASS_EN = {
+            '중1': 'M1', '중2': 'M2', '중2 1반': 'M2-1', '중2 2반': 'M2-2', '중2 3반': 'M2-3', '중3': 'M3',
+            '중2-1': 'M2-1', '중2-2': 'M2-2', '중2-3': 'M2-3',
+            '초5': 'E5', '초6': 'E6',
+            '고1': 'H1', '고1 - 1반': 'H1-1', '고1 - 2반': 'H1-2', '고1-1': 'H1-1', '고1-2': 'H1-2', '고2': 'H2', '고3': 'H3',
+            '성인독해': 'Adult Reading', '중3/중1': 'M3/M1'
+        };
+
+        function leoLiveKstDateKey(d) {
+            try {
+                const dt = d instanceof Date ? d : new Date(d);
+                if (isNaN(dt.getTime())) return '';
+                return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(dt);
+            } catch (e) { return ''; }
+        }
+
+        function leoLiveKstStamp(d) {
+            try {
+                const dt = d instanceof Date ? d : new Date(d);
+                if (isNaN(dt.getTime())) return '';
+                const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(dt);
+                const p = k => (parts.find(x => x.type === k) || {}).value || '';
+                return `${p('year')}-${p('month')}-${p('day')} ${p('hour')}:${p('minute')}`;
+            } catch (e) { return ''; }
+        }
+
+        function leoLiveTrunc(v, n) {
+            const s = String(v ?? '').replace(/\s+/g, ' ').trim();
+            return s.length > n ? s.slice(0, n - 1) + '…' : s;
+        }
+
+        function leoLiveEnClassName(name) {
+            const raw = String(name || '').trim();
+            if (LEO_LIVE_CLASS_EN[raw]) return LEO_LIVE_CLASS_EN[raw];
+            return raw
+                .replace(/중2-1/g, 'M2-1').replace(/중2-2/g, 'M2-2').replace(/중2-3/g, 'M2-3')
+                .replace(/중1/g, 'M1').replace(/중2/g, 'M2').replace(/중3/g, 'M3')
+                .replace(/초5/g, 'E5').replace(/초6/g, 'E6')
+                .replace(/고1-1/g, 'H1-1').replace(/고1-2/g, 'H1-2')
+                .replace(/고1/g, 'H1').replace(/고2/g, 'H2').replace(/고3/g, 'H3');
+        }
+
+        function leoLiveGradeSortKey(g) {
+            const i = LEO_LIVE_GRADE_ORDER.indexOf(String(g || ''));
+            return i === -1 ? 99 : i;
+        }
+
+        function leoLiveDocsFromSnap(snap) {
+            const out = [];
+            try { if (snap && typeof snap.forEach === 'function') snap.forEach(d => out.push({ id: d.id, data: d.data() || {} })); } catch (e) {}
+            return out;
+        }
+
+        function leoLiveDocData(snap) {
+            try { return snap && typeof snap.exists === 'function' && snap.exists() ? (snap.data() || {}) : null; } catch (e) { return null; }
+        }
+
+        function leoLiveWithTimeout(promise, ms, label) {
+            return new Promise((resolve, reject) => {
+                const timer = setTimeout(() => reject(Object.assign(new Error(label + ' timeout'), { code: 'LEO_READ_TIMEOUT' })), ms);
+                Promise.resolve(promise).then(
+                    v => { clearTimeout(timer); resolve(v); },
+                    e => { clearTimeout(timer); reject(e); }
+                );
+            });
+        }
+
+        function leoLiveSecondaryDbPromise(projectId) {
+            if (leoSecondaryDbPromises[projectId]) return leoSecondaryDbPromises[projectId];
+            leoSecondaryDbPromises[projectId] = (async () => {
+                const cfg = LEO_SECONDARY_FIREBASE_CONFIGS[projectId];
+                if (!cfg) throw Object.assign(new Error('NO_CONFIG'), { code: 'LEO_SECONDARY_NO_CONFIG' });
+                if (!portalAppModRef || !portalAuthModRef || !firestoreMod) throw Object.assign(new Error('NOT_READY'), { code: 'LEO_FIREBASE_NOT_READY' });
+                const appName = 'leo-live-' + projectId;
+                const existing = portalAppModRef.getApps().find(a => a.name === appName);
+                const app = existing || portalAppModRef.initializeApp(cfg, appName);
+                let secDb;
+                try { secDb = firestoreMod.initializeFirestore(app, { experimentalForceLongPolling: true, useFetchStreams: false }); }
+                catch (e) { secDb = firestoreMod.getFirestore(app); }
+                if (LEO_SECONDARY_ANON_PROJECTS.includes(projectId)) {
+                    const secAuth = portalAuthModRef.getAuth(app);
+                    const cred = await portalAuthModRef.signInAnonymously(secAuth);
+                    if (!cred || !cred.user) throw Object.assign(new Error('ANON_AUTH_FAILED'), { code: 'LEO_SECONDARY_AUTH_FAILED' });
+                }
+                return secDb;
+            })().catch(err => { delete leoSecondaryDbPromises[projectId]; throw err; });
+            return leoSecondaryDbPromises[projectId];
+        }
+
+        async function leoLiveReadSecondaryDoc(projectId, pathSegments) {
+            const secDb = await leoLiveSecondaryDbPromise(projectId);
+            const snap = await firestoreMod.getDoc(firestoreMod.doc(secDb, ...pathSegments));
+            return snap.exists() ? (snap.data() || null) : null;
+        }
+
+        async function leoLiveReadSecondaryCol(projectId, pathSegments) {
+            const secDb = await leoLiveSecondaryDbPromise(projectId);
+            const snap = await firestoreMod.getDocs(firestoreMod.collection(secDb, ...pathSegments));
+            const list = [];
+            snap.forEach(d => list.push({ id: d.id, ...(d.data() || {}) }));
+            return list;
+        }
+
+        function leoLiveBuildDept1(primary, secondary, errors) {
+            const lines = []; const linesEn = [];
+            let hasData = false;
+            const exampleBitsKo = []; const exampleBitsEn = [];
+            const cs = secondary.classschedule;
+            if (cs && cs.store && typeof cs.store === 'object') {
+                hasData = true;
+                const store = cs.store;
+                const updated = cs.updatedAt ? leoLiveKstDateKey(Number(cs.updatedAt)) : '';
+                const byClass = new Map();
+                ['middle', 'high'].forEach(group => {
+                    const g = store[group];
+                    if (!g || typeof g !== 'object') return;
+                    (Array.isArray(g.logs) ? g.logs : []).forEach(log => {
+                        if (!log || !log.className) return;
+                        const key = String(log.className);
+                        if (!byClass.has(key)) byClass.set(key, new Map());
+                        const m = byClass.get(key);
+                        const subj = String(log.subject || 'Etc');
+                        const prev = m.get(subj);
+                        if (!prev || String(log.date || '') > String(prev.date || '')) m.set(subj, log);
+                    });
+                });
+                const classOrder = [];
+                ['middle', 'high'].forEach(group => {
+                    const g = store[group];
+                    if (g && Array.isArray(g.classes)) g.classes.forEach(c => { if (c && !classOrder.includes(c)) classOrder.push(c); });
+                });
+                byClass.forEach((_, name) => { if (!classOrder.includes(name)) classOrder.push(name); });
+                const subjOrder = ['Reading', 'Grammar', 'Listening', 'Voca'];
+                lines.push(`수업 일정/진도 DB(store_v4${updated ? ', 갱신 ' + updated : ''}) — 반별 최신 진도:`);
+                linesEn.push(`Class schedule & progress DB (store_v4${updated ? ', updated ' + updated : ''}) — latest progress per class:`);
+                classOrder.forEach(cls => {
+                    const m = byClass.get(cls);
+                    if (!m) return;
+                    const subjects = Array.from(m.keys()).sort((a, b) => {
+                        const ia = subjOrder.indexOf(a); const ib = subjOrder.indexOf(b);
+                        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+                    });
+                    const partsKo = []; const partsEn = [];
+                    subjects.forEach(s => {
+                        const log = m.get(s);
+                        const prog = leoLiveTrunc(String(log.progress || ''), 48);
+                        const hw = leoLiveTrunc(String(log.homework || ''), 28);
+                        const date = String(log.date || '');
+                        partsKo.push(`${s} ${date ? date + ' ' : ''}${prog || '(내용 없음)'}${hw ? ` [숙제메모: ${hw}]` : ''}`);
+                        partsEn.push(`${s} ${date ? date + ' ' : ''}${prog || '(empty)'}${hw ? ` [hw note: ${hw}]` : ''}`);
+                        if (/중1/.test(cls) && s === 'Reading' && prog) {
+                            exampleBitsKo.push(`${cls} Reading ${date} ${leoLiveTrunc(prog, 30)}`);
+                            exampleBitsEn.push(`${leoLiveEnClassName(cls)} Reading ${date} ${leoLiveTrunc(prog, 30)}`);
+                        }
+                    });
+                    lines.push(`  · ${cls}: ${partsKo.join(' / ')}`);
+                    linesEn.push(`  · ${leoLiveEnClassName(cls)}: ${partsEn.join(' / ')}`);
+                });
+            } else {
+                const reason = errors.classschedule || 'no data';
+                lines.push(`수업 일정/진도 DB: 읽지 못함 (${reason})`);
+                linesEn.push(`Class schedule & progress DB: unavailable (${reason})`);
+            }
+            const ttList = Array.isArray(secondary.timetable) ? secondary.timetable : null;
+            if (ttList && ttList.length) {
+                hasData = true;
+                const dayKoOrder = ['월', '화', '수', '목', '금', '토', '일'];
+                const dayEnMap = { '월': 'Mon', '화': 'Tue', '수': 'Wed', '목': 'Thu', '금': 'Fri', '토': 'Sat', '일': 'Sun' };
+                const counts = {};
+                ttList.forEach(c => { const d = String(c.day || ''); if (d) counts[d] = (counts[d] || 0) + 1; });
+                const distKo = dayKoOrder.filter(d => counts[d]).map(d => `${d} ${counts[d]}`).join(' · ');
+                const distEn = dayKoOrder.filter(d => counts[d]).map(d => `${dayEnMap[d]} ${counts[d]}`).join(' · ');
+                lines.push(`시간표 시스템 DB(classes): ${ttList.length}개 수업 (${distKo})`);
+                linesEn.push(`Timetable system DB (classes): ${ttList.length} classes (${distEn})`);
+                dayKoOrder.forEach(d => {
+                    const arr = ttList.filter(c => String(c.day || '') === d).sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
+                    if (!arr.length) return;
+                    lines.push(`  · ${d}: ${arr.map(c => `${c.start || '?'}~${c.end || '?'} ${c.name || ''}${c.note ? ` (${c.note})` : ''}`).join(', ')}`);
+                    linesEn.push(`  · ${dayEnMap[d]}: ${arr.map(c => `${c.start || '?'}~${c.end || '?'} ${leoLiveEnClassName(c.name || '')}`).join(', ')}`);
+                });
+            } else {
+                const reason = errors.timetable || 'no data';
+                lines.push(`시간표 시스템 DB: 읽지 못함 (${reason})`);
+                linesEn.push(`Timetable system DB: unavailable (${reason})`);
+            }
+            const summary = hasData
+                ? `수업 진도·시간표 DB 연결됨${exampleBitsKo.length ? ' — ' + exampleBitsKo.join(', ') : ''}${ttList ? ` · 시간표 ${ttList.length}개 수업` : ''}.`
+                : LEO_LIVE_EMPTY_KO;
+            const summaryEn = hasData
+                ? `Class progress & timetable DBs connected${exampleBitsEn.length ? ' — ' + exampleBitsEn.join(', ') : ''}${ttList ? ` · ${ttList.length} timetable classes` : ''}.`
+                : LEO_LIVE_EMPTY_EN;
+            return { lines, linesEn, summary, summaryEn, hasData };
+        }
+
+        function leoLiveBuildDept2(primary, secondary, errors) {
+            const lines = []; const linesEn = [];
+            let hasData = false;
+            const sumKo = []; const sumEn = [];
+            const classData = leoLiveDocData(primary.classData);
+            if (classData && Object.keys(classData).length) {
+                hasData = true;
+                const grades = Object.keys(classData).sort((a, b) => leoLiveGradeSortKey(a) - leoLiveGradeSortKey(b));
+                const countOf = g => (Array.isArray(classData[g]) ? classData[g].length : 0);
+                const total = grades.reduce((n, g) => n + countOf(g), 0);
+                lines.push(`숙제 관리 DB(settings/classData): 학생 명단 ${total}명 — ${grades.map(g => `${g} ${countOf(g)}`).join(' · ')}`);
+                linesEn.push(`Homework DB (settings/classData): ${total} students — ${grades.map(g => `${leoLiveEnClassName(g)} ${countOf(g)}`).join(' · ')}`);
+                sumKo.push(`학생 명단 ${total}명`); sumEn.push(`${total} students`);
+            } else if (errors.classData) {
+                lines.push(`숙제 관리 DB 학생 명단: 읽지 못함 (${errors.classData})`);
+                linesEn.push(`Homework DB student roster: unavailable (${errors.classData})`);
+            }
+            const selfDocs = leoLiveDocsFromSnap(primary.selfHomework);
+            const progDocs = leoLiveDocsFromSnap(primary.progress);
+            const dateRe = /_(\d{4}-\d{2}-\d{2})$/;
+            const latestDateOf = docs => {
+                let latest = '';
+                docs.forEach(d => { const m = dateRe.exec(d.id); if (m && m[1] > latest) latest = m[1]; });
+                return latest;
+            };
+            const splitStudentKey = id => {
+                const m = dateRe.exec(id);
+                const prefix = m ? id.slice(0, m.index) : id;
+                const sep = prefix.indexOf('_');
+                return { grade: sep === -1 ? '' : prefix.slice(0, sep), name: sep === -1 ? prefix : prefix.slice(sep + 1) };
+            };
+            const latestSelfDate = latestDateOf(selfDocs);
+            const latestProgDate = latestDateOf(progDocs);
+            if (selfDocs.length && latestSelfDate) {
+                const rows = selfDocs.filter(d => dateRe.test(d.id) && dateRe.exec(d.id)[1] === latestSelfDate);
+                const doneList = []; const undoneList = []; const undoneEnList = [];
+                rows.forEach(d => {
+                    const { grade, name } = splitStudentKey(d.id);
+                    const data = d.data || {};
+                    const undoneSubs = Object.keys(data).filter(k => data[k] && typeof data[k] === 'object' && data[k].done === false);
+                    if (undoneSubs.length) {
+                        undoneList.push(`${name}(${grade}): ${undoneSubs.join('·')}`);
+                        undoneEnList.push(`${name}(${leoLiveEnClassName(grade)}): ${undoneSubs.join('/')}`);
+                    } else {
+                        doneList.push(`${name}(${grade})`);
+                    }
+                });
+                hasData = true;
+                lines.push(`영역별 숙제 체크(selfHomework, 최신 ${latestSelfDate}): 미완료 ${undoneList.length}명 / 완료 ${doneList.length}명`);
+                linesEn.push(`Subject homework check (selfHomework, latest ${latestSelfDate}): ${undoneList.length} incomplete / ${doneList.length} complete`);
+                if (undoneList.length) {
+                    lines.push(`  · 미완료: ${undoneList.join(' / ')}`);
+                    linesEn.push(`  · Incomplete: ${undoneEnList.join(' / ')}`);
+                }
+                if (doneList.length) {
+                    lines.push(`  · 완료: ${doneList.join(', ')}`);
+                    linesEn.push(`  · Complete: ${doneList.join(', ')}`);
+                }
+                sumKo.push(`영역별 숙제(${latestSelfDate}) 미완료 ${undoneList.length}명`);
+                sumEn.push(`subject homework (${latestSelfDate}) ${undoneList.length} incomplete`);
+            } else if (errors.selfHomework) {
+                lines.push(`영역별 숙제 체크(selfHomework): 읽지 못함 (${errors.selfHomework})`);
+                linesEn.push(`Subject homework check (selfHomework): unavailable (${errors.selfHomework})`);
+            }
+            if (progDocs.length && latestProgDate) {
+                const rows = progDocs.filter(d => dateRe.test(d.id) && dateRe.exec(d.id)[1] === latestProgDate);
+                const undone = []; const undoneEn = [];
+                rows.forEach(d => {
+                    const data = d.data || {};
+                    const undoneKeys = Object.keys(data).filter(k => data[k] === false);
+                    if (!undoneKeys.length) return;
+                    const { grade, name } = splitStudentKey(d.id);
+                    undone.push(`${name}(${grade}): ${undoneKeys.join('·')}`);
+                    undoneEn.push(`${name}(${leoLiveEnClassName(grade)}): ${undoneKeys.join('/')}`);
+                });
+                lines.push(`요일별 숙제 진도표(progress, 최신 ${latestProgDate}): 미체크 ${undone.length}명${undone.length ? ' — ' + undone.join(' / ') : ''}`);
+                linesEn.push(`Weekly homework progress (progress, latest ${latestProgDate}): ${undone.length} unchecked${undone.length ? ' — ' + undoneEn.join(' / ') : ''}`);
+            }
+            const hncDocs = leoLiveDocsFromSnap(primary.homeworkNonCompliance).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d.id)).sort((a, b) => a.id.localeCompare(b.id));
+            if (hncDocs.length) {
+                hasData = true;
+                const todayKey = leoLiveKstDateKey(new Date());
+                const target = hncDocs.find(d => d.id === todayKey) || hncDocs[hncDocs.length - 1];
+                const studs = (target.data && target.data.students && typeof target.data.students === 'object') ? target.data.students : {};
+                const names = Object.keys(studs).map(k => {
+                    const s = studs[k] || {};
+                    const g = s.grade || String(k).split('|')[0] || '';
+                    const n = s.student || String(k).split('|')[1] || k;
+                    const done = s.completedCount != null ? s.completedCount : 0;
+                    const total = s.totalCount != null ? s.totalCount : (Array.isArray(s.homework) ? s.homework.length : '?');
+                    return { ko: `${n}(${g} ${done}/${total})`, en: `${n}(${leoLiveEnClassName(g)} ${done}/${total})` };
+                });
+                lines.push(`숙제 미이행 기록(homeworkNonCompliance, ${target.id}${target.data.finalized ? ' 확정' : ''}): ${names.length}명${names.length ? ' — ' + names.map(x => x.ko).join(', ') : ''}`);
+                linesEn.push(`Missing homework record (homeworkNonCompliance, ${target.id}${target.data.finalized ? ' finalized' : ''}): ${names.length} students${names.length ? ' — ' + names.map(x => x.en).join(', ') : ''}`);
+                sumKo.push(`숙제 미이행(${target.id}) ${names.length}명`);
+                sumEn.push(`missing homework (${target.id}) ${names.length}`);
+            } else if (errors.homeworkNonCompliance) {
+                lines.push(`숙제 미이행 기록(homeworkNonCompliance): 읽지 못함 (${errors.homeworkNonCompliance})`);
+                linesEn.push(`Missing homework record (homeworkNonCompliance): unavailable (${errors.homeworkNonCompliance})`);
+            }
+            const summary = hasData ? sumKo.join(' · ') + '.' : LEO_LIVE_EMPTY_KO;
+            const summaryEn = hasData ? sumEn.join(' · ') + '.' : LEO_LIVE_EMPTY_EN;
+            return { lines, linesEn, summary, summaryEn, hasData };
+        }
+
+        function leoLiveBuildDept3(primary, secondary, errors) {
+            const lines = []; const linesEn = [];
+            let hasData = false;
+            lines.push('리뷰/AI 시험 분석(review): 별도 프로젝트(sea-portal-private-sync) · Google 로그인 전용이라 이 포털에서 자동 읽기 불가 — 아직 연결되지 않았습니다.');
+            linesEn.push('Review & AI exam analysis (review): separate project (sea-portal-private-sync) · Google sign-in only, not readable from this portal yet — not connected.');
+            const list = Array.isArray(secondary.pattern) ? secondary.pattern : null;
+            let count = 0; let gradeKo = ''; let gradeEn = '';
+            if (list && list.length) {
+                hasData = true;
+                count = list.length;
+                const byGrade = new Map();
+                list.forEach(s => {
+                    if (!s) return;
+                    const g = String(s.gradeLabel || s.grade || '기타');
+                    if (!byGrade.has(g)) byGrade.set(g, []);
+                    byGrade.get(g).push(s);
+                });
+                const grades = Array.from(byGrade.keys()).sort((a, b) => leoLiveGradeSortKey(a) - leoLiveGradeSortKey(b));
+                gradeKo = grades.map(g => `${g} ${byGrade.get(g).length}`).join(' · ');
+                gradeEn = grades.map(g => `${leoLiveEnClassName(g)} ${byGrade.get(g).length}`).join(' · ');
+                lines.push(`패턴/오답 분석 DB(sea-patten, students): 학생 ${count}명 — ${gradeKo}`);
+                linesEn.push(`Pattern & error analytics DB (sea-patten, students): ${count} students — ${gradeEn}`);
+                grades.forEach(g => {
+                    const arr = byGrade.get(g).map(s => {
+                        const exams = Array.isArray(s.exams) ? s.exams : [];
+                        let latestExam = null;
+                        exams.forEach(e => { if (e && typeof e === 'object') latestExam = e; });
+                        if (!latestExam) return { name: s.name || '?', ko: `${s.name || '?'} (시험 기록 없음)`, en: `${s.name || '?'} (no exam record)` };
+                        const title = String(latestExam.title || '').replace(/^20\d{2}년\s*/, '');
+                        const koScore = latestExam.score != null ? latestExam.score + '점' : '?';
+                        const enScore = latestExam.score != null ? latestExam.score + ' pt' : '?';
+                        return { name: s.name || '?', ko: `${s.name || '?'} ${koScore}(${title})`, en: `${s.name || '?'} ${enScore}(${title})` };
+                    });
+                    lines.push(`  · ${g}: ${arr.map(x => x.ko).join(' · ')}`);
+                    linesEn.push(`  · ${leoLiveEnClassName(g)}: ${arr.map(x => x.en).join(' · ')}`);
+                });
+            } else if (errors.pattern) {
+                lines.push(`패턴/오답 분석 DB: 읽지 못함 (${errors.pattern})`);
+                linesEn.push(`Pattern & error analytics DB: unavailable (${errors.pattern})`);
+            }
+            const summary = hasData
+                ? `패턴/오답 분석 학생 ${count}명(${gradeKo}) 등록. 리뷰/AI 시험 분석은 별도 프로젝트(Google 로그인)로 미연결.`
+                : LEO_LIVE_EMPTY_KO;
+            const summaryEn = hasData
+                ? `Pattern & error analytics: ${count} students (${gradeEn}). Review & AI exam analysis is a separate project (Google sign-in), not connected.`
+                : LEO_LIVE_EMPTY_EN;
+            return { lines, linesEn, summary, summaryEn, hasData };
+        }
+
+        function leoLiveBuildDept4(primary, secondary, errors) {
+            const lines = []; const linesEn = [];
+            let hasData = false;
+            let totalEntries = 0;
+            const tp = secondary.testprep;
+            if (tp && typeof tp === 'object') {
+                ['middle', 'high'].forEach(key => {
+                    const arr = Array.isArray(tp[key]) ? tp[key] : [];
+                    if (!arr.length) return;
+                    hasData = true;
+                    totalEntries += arr.length;
+                    lines.push(`내신대비 DB(examPrep/mainData, ${key === 'middle' ? '중등' : '고등'}): ${arr.length}개 반`);
+                    linesEn.push(`School exam prep DB (examPrep/mainData, ${key}): ${arr.length} classes`);
+                    arr.forEach(e => {
+                        if (!e || typeof e !== 'object') return;
+                        let done = 0; let total = 0;
+                        ['textbookDones', 'supplementDones', 'assessmentDones', 'etcDones'].forEach(k => {
+                            const d = Array.isArray(e[k]) ? e[k] : [];
+                            done += d.filter(Boolean).length; total += d.length;
+                        });
+                        const grade = String(e.grade || '').replace(/\s+/g, ' ').trim() || '?';
+                        lines.push(`  · ${grade} · 기간 ${e.date || '-'} · 영어시험 ${e.engDate || '-'} · 완료 ${done}/${total}`);
+                        linesEn.push(`  · ${grade} · period ${e.date || '-'} · exam ${e.engDate || '-'} · done ${done}/${total}`);
+                    });
+                });
+            } else if (errors.testprep) {
+                lines.push(`내신대비 DB: 읽지 못함 (${errors.testprep})`);
+                linesEn.push(`School exam prep DB: unavailable (${errors.testprep})`);
+            }
+            if (!hasData && tp && typeof tp === 'object') {
+                lines.push('내신대비 DB(examPrep/mainData): 등록된 반 계획이 없습니다.');
+                linesEn.push('School exam prep DB (examPrep/mainData): no class plans registered yet.');
+            }
+            lines.push('오답노트 작성(wronganswernote): 별도 프로젝트(sea-portal-private-sync) · Google 로그인 전용이라 이 포털에서 자동 읽기 불가 — 아직 연결되지 않았습니다.');
+            linesEn.push('Wrong answer notes (wronganswernote): separate project (sea-portal-private-sync) · Google sign-in only, not readable from this portal yet — not connected.');
+            const summary = hasData
+                ? `내신대비 ${totalEntries}개 반 계획 등록. 오답노트 작성은 별도 프로젝트(Google 로그인)로 미연결.`
+                : LEO_LIVE_EMPTY_KO;
+            const summaryEn = hasData
+                ? `School exam prep: ${totalEntries} class plans. Wrong answer notes is a separate project (Google sign-in), not connected.`
+                : LEO_LIVE_EMPTY_EN;
+            return { lines, linesEn, summary, summaryEn, hasData };
+        }
+
+        function leoLiveBuildDept5(primary, secondary, errors) {
+            const lines = []; const linesEn = [];
+            let hasData = false;
+            let summary = LEO_LIVE_EMPTY_KO; let summaryEn = LEO_LIVE_EMPTY_EN;
+            lines.push('현 학원선생님들(teachers): 별도 프로젝트(sea-portal-private-sync) · Google 로그인 전용이라 이 포털에서 자동 읽기 불가 — 아직 연결되지 않았습니다.');
+            linesEn.push('Current teachers (teachers): separate project (sea-portal-private-sync) · Google sign-in only, not readable from this portal yet — not connected.');
+            const inv = Array.isArray(secondary.payroll) ? secondary.payroll : null;
+            const toAmount = v => Number(String(v != null ? v : 0).replace(/[^0-9.-]/g, '')) || 0;
+            if (inv) {
+                hasData = true;
+                if (inv.length) {
+                    const monthMap = new Map();
+                    let grand = 0;
+                    inv.forEach(i => {
+                        const month = String(i.month || '미지정');
+                        if (!monthMap.has(month)) monthMap.set(month, { count: 0, total: 0, paid: 0, names: [], namesEn: [] });
+                        const m = monthMap.get(month);
+                        const amt = toAmount(i.totalAmount);
+                        m.count += 1; m.total += amt; grand += amt;
+                        if (/지급완료|paid/i.test(String(i.status || ''))) m.paid += 1;
+                        m.names.push(`${i.teacherName || '?'} ${amt.toLocaleString('ko-KR')}원`);
+                        m.namesEn.push(`${i.teacherName || '?'} ${amt.toLocaleString('ko-KR')} KRW`);
+                    });
+                    lines.push(`급여 관리 DB(sea-payroll, invoices): 청구서 ${inv.length}건 · 총 ${grand.toLocaleString('ko-KR')}원`);
+                    linesEn.push(`Payroll DB (sea-payroll, invoices): ${inv.length} invoices · total ${grand.toLocaleString('ko-KR')} KRW`);
+                    const months = Array.from(monthMap.keys()).sort().reverse();
+                    months.forEach(month => {
+                        const m = monthMap.get(month);
+                        lines.push(`  · ${month}: ${m.count}건 · 합계 ${m.total.toLocaleString('ko-KR')}원 · 지급완료 ${m.paid}건 — ${m.names.join(' / ')}`);
+                        linesEn.push(`  · ${month}: ${m.count} invoices · ${m.total.toLocaleString('ko-KR')} KRW · paid ${m.paid} — ${m.namesEn.join(' / ')}`);
+                    });
+                    const lm = monthMap.get(months[0]);
+                    summary = `급여 청구 ${inv.length}건(최근 ${months[0]} ${lm.count}건 ${lm.total.toLocaleString('ko-KR')}원). 선생님 명단은 별도 프로젝트(Google 로그인)로 미연결.`;
+                    summaryEn = `Payroll: ${inv.length} invoices (latest ${months[0]}: ${lm.count}, ${lm.total.toLocaleString('ko-KR')} KRW). Teacher roster is a separate project (Google sign-in), not connected.`;
+                } else {
+                    lines.push('급여 관리 DB(sea-payroll, invoices): 등록된 청구서가 없습니다.');
+                    linesEn.push('Payroll DB (sea-payroll, invoices): no invoices registered yet.');
+                }
+            } else if (errors.payroll) {
+                lines.push(`급여 관리 DB: 읽지 못함 (${errors.payroll})`);
+                linesEn.push(`Payroll DB: unavailable (${errors.payroll})`);
+            }
+            return { lines, linesEn, summary, summaryEn, hasData };
+        }
+
+        function leoLiveBuildDept6(primary, secondary, errors) {
+            const lines = []; const linesEn = [];
+            let hasData = false;
+            let summary = LEO_LIVE_EMPTY_KO; let summaryEn = LEO_LIVE_EMPTY_EN;
+            const ivs = leoLiveDocsFromSnap(primary.interviews);
+            if (ivs.length) {
+                hasData = true;
+                const sorted = ivs.slice().sort((a, b) => String((b.data && b.data.date) || '').localeCompare(String((a.data && a.data.date) || '')));
+                lines.push(`상담 일지 DB(seattlegi, interviews): 총 ${ivs.length}건`);
+                linesEn.push(`Consultation records DB (seattlegi, interviews): ${ivs.length} total`);
+                sorted.slice(0, 5).forEach(d => {
+                    const r = d.data || {};
+                    const memo = leoLiveTrunc(String(r.memo || ''), 60);
+                    const core = `${r.date || ''} ${r.time || ''} ${r.student || ''}${r.target ? ' (' + r.target + ')' : ''} · ${r.purpose || '-'}`.replace(/\s+/g, ' ').trim();
+                    lines.push(`  · ${core} · ${r.done ? '완료' : '예정'}${memo ? ' · 메모: ' + memo : ''}`);
+                    linesEn.push(`  · ${core} · ${r.done ? 'done' : 'scheduled'}${memo ? ' · memo: ' + memo : ''}`);
+                });
+                const latest = sorted[0].data || {};
+                summary = `상담 일지 ${ivs.length}건(최근 ${latest.date || '-'} ${latest.student || ''} ${latest.purpose || ''}). 입학 대기생 관리는 별도 프로젝트(Google 로그인)로 미연결.`;
+                summaryEn = `Consultation records: ${ivs.length} (latest ${latest.date || '-'} ${latest.student || ''}). Enrollment waitlist is a separate project (Google sign-in), not connected.`;
+            } else if (errors.interviews) {
+                lines.push(`상담 일지 DB: 읽지 못함 (${errors.interviews})`);
+                linesEn.push(`Consultation records DB: unavailable (${errors.interviews})`);
+            } else {
+                lines.push('상담 일지 DB(seattlegi, interviews): 등록된 상담 일지가 없습니다.');
+                linesEn.push('Consultation records DB (seattlegi, interviews): no records yet.');
+            }
+            lines.push('학원입학대기생관리(waitinglist): 별도 프로젝트(sea-portal-private-sync) · Google 로그인 전용이라 이 포털에서 자동 읽기 불가 — 아직 연결되지 않았습니다.');
+            linesEn.push('Enrollment waitlist (waitinglist): separate project (sea-portal-private-sync) · Google sign-in only, not readable from this portal yet — not connected.');
+            return { lines, linesEn, summary, summaryEn, hasData };
+        }
+
+        function leoLiveBuildDept7(primary, secondary, errors) {
+            const lines = []; const linesEn = [];
+            let hasData = false;
+            let summary = LEO_LIVE_EMPTY_KO; let summaryEn = LEO_LIVE_EMPTY_EN;
+            const b = leoLiveDocData(primary.buddy);
+            if (b && typeof b === 'object' && Object.keys(b).length) {
+                hasData = true;
+                const statusesKo = ['수업 대기 중', '수업 진행 중', '수업 완료'];
+                const statusesEn = ['Standby', 'Live Now', 'Completed'];
+                const idx = Number(b.statusIdx) || 0;
+                const students = Array.isArray(b.students) ? b.students : [];
+                const kr = students.filter(s => s && s.group === 'KR').length;
+                const us = students.filter(s => s && s.group === 'US').length;
+                const present = students.filter(s => s && s.present).length;
+                const prep = students.filter(s => s && s.prep).length;
+                const lab = students.filter(s => s && s.lab).length;
+                const sent = b.reportSentAt ? leoLiveKstDateKey(new Date(b.reportSentAt)) : '';
+                const updated = b.updatedAt ? leoLiveKstDateKey(new Date(b.updatedAt)) : '';
+                lines.push(`버디 미션 DB(seattlegi, global_buddy_state): ${b.unitTitle || '유닛 미정'}${b.unitPages ? ' (' + b.unitPages + ')' : ''} · 상태 ${statusesKo[idx] || statusesKo[0]}${updated ? ' · 갱신 ' + updated : ''}`);
+                linesEn.push(`Buddy mission DB (seattlegi, global_buddy_state): ${b.unitTitle || 'unit not set'}${b.unitPages ? ' (' + b.unitPages + ')' : ''} · status ${statusesEn[idx] || statusesEn[0]}${updated ? ' · updated ' + updated : ''}`);
+                lines.push(`  · 일정: ${b.schedule || '-'} · 학생 ${students.length}명(한국 ${kr} · 미국 ${us}) · 출석 ${present}/${students.length} · 준비물 ${prep}/${students.length} · 실습 ${lab}/${students.length}`);
+                linesEn.push(`  · Schedule: ${b.schedule || '-'} · ${students.length} students (KR ${kr} · US ${us}) · present ${present}/${students.length} · prep ${prep}/${students.length} · lab ${lab}/${students.length}`);
+                if (sent || b.feedbackNote) {
+                    lines.push(`  · 리포트 발송일 ${sent || '-'}${b.rating ? ' · 참여 평가 ' + b.rating + '점' : ''}${b.feedbackNote ? ' · 피드백: ' + leoLiveTrunc(b.feedbackNote, 50) : ''}`);
+                    linesEn.push(`  · Report sent ${sent || '-'}${b.rating ? ' · rating ' + b.rating : ''}${b.feedbackNote ? ' · feedback: ' + leoLiveTrunc(b.feedbackNote, 50) : ''}`);
+                }
+                summary = `버디 미션 ${b.unitTitle || ''} · 학생 ${students.length}명(한국 ${kr}·미국 ${us}) 출석 ${present}/${students.length}${sent ? ' · 리포트 발송 ' + sent : ''}.`;
+                summaryEn = `Buddy mission ${b.unitTitle || ''} · ${students.length} students (KR ${kr}·US ${us}), present ${present}/${students.length}${sent ? ' · report sent ' + sent : ''}.`;
+            } else if (errors.buddy) {
+                lines.push(`버디 미션 DB: 읽지 못함 (${errors.buddy})`);
+                linesEn.push(`Buddy mission DB: unavailable (${errors.buddy})`);
+            } else {
+                lines.push('버디 미션 DB(seattlegi, global_buddy_state): 등록된 기록이 없습니다.');
+                linesEn.push('Buddy mission DB (seattlegi, global_buddy_state): no record yet.');
+            }
+            return { lines, linesEn, summary, summaryEn, hasData };
+        }
+
+        function leoLiveAppStatus(app, primary, secondary, errors, offline) {
+            const connected = !offline && app.access !== 'blocked';
+            let error = null;
+            if (app.access === 'blocked') error = 'GOOGLE_SIGNIN_ONLY';
+            else if (offline) error = 'OFFLINE';
+            if (!connected) return { ...app, connected: false, error };
+            if (app.access === 'primary') {
+                const keyMap = { homework: ['classData', 'assignments', 'progress', 'selfHomework'], 'homework-missing': ['homeworkNonCompliance'], interview: ['interviews'], buddy: ['buddy'] };
+                const keys = keyMap[app.key] || [];
+                const errKey = keys.find(k => errors[k]);
+                if (errKey) return { ...app, connected: false, error: errors[errKey] };
+                return { ...app, connected: true, error: null };
+            }
+            const key = app.key;
+            if (errors[key]) return { ...app, connected: false, error: errors[key] };
+            return { ...app, connected: true, error: null };
+        }
+
+        function leoLiveComposeSnapshot(opts) {
+            const { fetchedAt, offline, primary, secondary, errors } = opts;
+            const deptDefs = [
+                { id: 'dept1', name: '학사운영팀', nameEn: 'Academic Operations' },
+                { id: 'dept2', name: '과제관리팀', nameEn: 'Homework Management' },
+                { id: 'dept3', name: '데이터분석팀', nameEn: 'Data Analytics' },
+                { id: 'dept4', name: '내신전략팀', nameEn: 'Test Prep Strategy' },
+                { id: 'dept5', name: '재무경영팀', nameEn: 'Finance & Management' },
+                { id: 'dept6', name: '학부모상담팀', nameEn: 'Parent Consulting' },
+                { id: 'dept7', name: '글로벌버디팀', nameEn: 'Global Buddy' }
+            ];
+            const built = {
+                dept1: leoLiveBuildDept1(primary, secondary, errors),
+                dept2: leoLiveBuildDept2(primary, secondary, errors),
+                dept3: leoLiveBuildDept3(primary, secondary, errors),
+                dept4: leoLiveBuildDept4(primary, secondary, errors),
+                dept5: leoLiveBuildDept5(primary, secondary, errors),
+                dept6: leoLiveBuildDept6(primary, secondary, errors),
+                dept7: leoLiveBuildDept7(primary, secondary, errors)
+            };
+            const departments = {};
+            deptDefs.forEach(d => {
+                const b = built[d.id] || {};
+                departments[d.id] = {
+                    id: d.id, name: d.name, nameEn: d.nameEn,
+                    lines: b.lines || [], linesEn: b.linesEn || [],
+                    summary: b.summary || LEO_LIVE_EMPTY_KO,
+                    summaryEn: b.summaryEn || LEO_LIVE_EMPTY_EN,
+                    live: Boolean(b.hasData)
+                };
+            });
+            const apps = LEO_LIVE_APPS.map(app => leoLiveAppStatus(app, primary, secondary, errors, offline));
+            return {
+                fetchedAt,
+                fetchedAtKst: leoLiveKstStamp(new Date(fetchedAt)),
+                unlocked: true,
+                status: offline ? 'offline' : 'ok',
+                departments,
+                apps,
+                errors: offline ? { offline: true } : errors
+            };
+        }
+
+        function leoLiveIsPortalUnlocked() {
+            try {
+                if (typeof isPortalUnlocked !== 'undefined') return Boolean(isPortalUnlocked);
+            } catch (e) {}
+            try { return Boolean(window.__seaPortalUnlocked); } catch (e) {}
+            return false;
+        }
+
+        window.leoDeptLiveSnapshot = window.leoDeptLiveSnapshot || null;
+
+        async function leoLiveBuildDeptSnapshot() {
+            const startedAt = Date.now();
+            if (!db || !firestoreMod) {
+                if (cloudInitPromiseRef) { try { await cloudInitPromiseRef; } catch (e) {} }
+            }
+            if (!leoLiveIsPortalUnlocked()) {
+                return { fetchedAt: startedAt, fetchedAtKst: leoLiveKstStamp(new Date(startedAt)), unlocked: false, status: 'locked', departments: {}, apps: [] };
+            }
+            if (!db || !firestoreMod) {
+                return leoLiveComposeSnapshot({ fetchedAt: startedAt, offline: true, primary: {}, secondary: {}, errors: {} });
+            }
+            const { doc: fsDoc, collection: fsCol, getDoc: fsGetDoc, getDocs: fsGetDocs } = firestoreMod;
+            const readP = promise => leoLiveWithTimeout(promise, LEO_LIVE_READ_TIMEOUT_MS, 'leo-live-read');
+            const primaryDefs = {
+                classData: () => fsGetDoc(fsDoc(db, 'settings', 'classData')),
+                assignments: () => fsGetDocs(fsCol(db, 'assignments')),
+                progress: () => fsGetDocs(fsCol(db, 'progress')),
+                selfHomework: () => fsGetDocs(fsCol(db, 'selfHomework')),
+                homeworkNonCompliance: () => fsGetDocs(fsCol(db, 'homeworkNonCompliance')),
+                interviews: () => fsGetDocs(fsCol(db, 'artifacts', 'sea-interview-v1', 'public', 'data', 'interviews')),
+                buddy: () => fsGetDoc(fsDoc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'sea_portal', 'global_buddy_state'))
+            };
+            const secondaryDefs = {
+                classschedule: () => leoLiveReadSecondaryDoc('sea-timetable', ['artifacts', 'seattle-english-progress-manager-v4', 'public', 'data', 'store_v4', 'main_data']),
+                timetable: () => leoLiveReadSecondaryCol('sea-timetable', ['artifacts', 'seattle-english-timetable', 'public', 'data', 'classes']),
+                pattern: () => leoLiveReadSecondaryCol('sea-patten', ['artifacts', 'seattle-english-pattern-v1', 'public', 'data', 'students']),
+                testprep: () => leoLiveReadSecondaryDoc('seattle-english-prep', ['examPrep', 'mainData']),
+                payroll: () => leoLiveReadSecondaryCol('sea-payroll', ['artifacts', 'seattle-english-academy-shared-payroll-v1', 'public', 'data', 'invoices'])
+            };
+            const pKeys = Object.keys(primaryDefs);
+            const sKeys = Object.keys(secondaryDefs);
+            const results = await Promise.allSettled([
+                ...pKeys.map(k => readP(primaryDefs[k]())),
+                ...sKeys.map(k => readP(secondaryDefs[k]()))
+            ]);
+            const primary = {}; const secondary = {}; const errors = {};
+            const errText = r => String((r && r.reason && (r.reason.code || r.reason.message)) || r.reason || 'error').slice(0, 80);
+            pKeys.forEach((k, i) => {
+                const r = results[i];
+                if (r.status === 'fulfilled') primary[k] = r.value;
+                else errors[k] = errText(r);
+            });
+            sKeys.forEach((k, i) => {
+                const r = results[pKeys.length + i];
+                if (r.status === 'fulfilled') secondary[k] = r.value;
+                else errors[k] = errText(r);
+            });
+            return leoLiveComposeSnapshot({ fetchedAt: Date.now(), offline: false, primary, secondary, errors });
+        }
+
+        window.refreshLeoLiveDeptSnapshot = async function refreshLeoLiveDeptSnapshot(force = false) {
+            // 포털 잠금 상태: 민감 데이터(급여·상담·학생 성적 등)는 절대 읽지 않고 즉시 리턴!
+            if (!leoLiveIsPortalUnlocked()) {
+                const cur = window.leoDeptLiveSnapshot;
+                if (!cur || cur.unlocked !== false) {
+                    window.leoDeptLiveSnapshot = { fetchedAt: Date.now(), fetchedAtKst: leoLiveKstStamp(new Date()), unlocked: false, status: 'locked', departments: {}, apps: [] };
+                }
+                return window.leoDeptLiveSnapshot;
+            }
+            const prev = window.leoDeptLiveSnapshot;
+            if (!force && prev && prev.unlocked === true && prev.fetchedAt && (Date.now() - prev.fetchedAt) < LEO_LIVE_CACHE_MS) {
+                return prev;
+            }
+            if (leoLiveRefreshPromise) return leoLiveRefreshPromise;
+            leoLiveRefreshPromise = leoLiveBuildDeptSnapshot()
+                .then(snap => { window.leoDeptLiveSnapshot = snap; return snap; })
+                .finally(() => { leoLiveRefreshPromise = null; });
+            return leoLiveRefreshPromise;
+        };
+
         window.addEventListener('DOMContentLoaded', () => {
             try {
-                initCloudPortalSync().catch((err) => {
+                cloudInitPromiseRef = initCloudPortalSync().catch((err) => {
                     console.warn('비동기 클라우드 동기화 오류:', err);
                     updateCloudSyncBadge('error', '연결 대기 중');
                 });
@@ -1005,9 +1718,12 @@
 
             if (input.value.trim() === PORTAL_ACCESS_PIN) {
                 isPortalUnlocked = true;
+                window.__seaPortalUnlocked = true;
                 const lockScreen = document.getElementById('portal-lock-screen');
                 if (lockScreen) lockScreen.classList.add('hidden');
                 if (errEl) errEl.classList.add('hidden');
+                // 포털 잠금 해제 시 1회 실시간 DB 스냅샷 자동 갱신 (잠금 상태에서는 절대 읽지 않음)
+                try { window.refreshLeoLiveDeptSnapshot?.(); } catch (e) {}
             } else {
                 if (errEl) errEl.classList.remove('hidden');
                 if (cardEl) {
@@ -1103,9 +1819,8 @@
                 bannerColor: 'bg-[#0D9488]',
                 avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
                 teams: [
-                    { id: 't15', name: '버디 미션 현황', engName: 'Buddy Mission Board', url: 'https://realtorgi.github.io/SEA/buddy/' },
-                    { id: 't17', name: '전화 영어 레벨 테스트', engName: 'Phone English Level Test', url: 'https://realtorgi.github.io/SEA/phone-english/' },
-                    { id: 't16', name: 'Zoom 화상 수업', engName: 'Zoom Live Session', url: 'https://realtorgi.github.io/SEA/buddy/' }
+                    { id: 't15', name: '버디 미션 현황', engName: 'Buddy Mission Board', url: 'https://realtorgi.github.io/buddy/' },
+                    { id: 't17', name: '전화 영어', engName: 'Phone English', url: 'https://realtorgi.github.io/SEA/phone-english/' }
                 ]
             },
             {
@@ -1198,6 +1913,15 @@
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
+        }
+
+        // 인라인 onclick="..." 안의 작은따옴표 문자열에 넣을 값을 안전하게 이스케이프합니다.
+        // (하위 팀 이름에 작은따옴표·줄바꿈이 있어도 클릭 핸들러가 깨지지 않게 합니다.)
+        function seaJsAttrStr(value) {
+            return escapeHtml(String(value ?? '')
+                .replace(/\\/g, '\\\\')
+                .replace(/'/g, "\\'")
+                .replace(/\r?\n/g, ' '));
         }
 
         // =====================================================================
@@ -1385,7 +2109,13 @@
             '모델: lite(빠름) 선택': 'Model: lite (fast) selected',
             '공용 설정에서 자동 연결': 'Auto-connected from shared settings',
             '프록시 연결': 'Proxy connected',
-            '저장됨': 'Saved'
+            '저장됨': 'Saved',
+            '🔄 실시간 새로고침': '🔄 Refresh Live DB',
+            '부서별 실시간 DB 다시 읽기': 'Reload live department databases',
+            '⏳ 불러오는 중...': '⏳ Loading...',
+            '🔄 부서별 실시간 DB를 새로 읽었습니다.': '🔄 Reloaded the live department databases.',
+            '⚠️ 실시간 DB를 새로 읽지 못했습니다. 잠시 후 다시 시도해 주세요.': '⚠️ Could not reload the live databases. Please try again in a moment.',
+            '🔒 포털 잠금이 풀린 뒤에 실시간 DB를 새로 읽을 수 있습니다.': '🔒 You can refresh the live databases after unlocking the portal.'
         };
 
         const SEA_REPORT_TYPE_EN = {
@@ -1550,42 +2280,15 @@
 
         function getTodayClassesFromAcademicDept() {
             const dayIdx = new Date().getDay();
-            let list = null;
-            try {
-                const customMap = window.getCloudTimetableCache ? window.getCloudTimetableCache() : {};
-                if (Array.isArray(customMap[dayIdx]) && customMap[dayIdx].length > 0) {
-                    list = customMap[dayIdx];
-                }
-            } catch (e) {}
-            if (!list) {
-                list = academicTimetableByDay[dayIdx] || [uiT('오늘 예정된 수업 내역을 확인해 주세요.', "Please check today's class schedule.")];
-            }
+            // 시간표는 실제 academicTimetableByDay(월~일 기준)만 사용합니다.
+            // (이전 버전의 클라우드 timetableMap은 iframe 표가 섞여 엉뚱한 값이 저장되어 있었습니다.)
+            const list = academicTimetableByDay[dayIdx] || [uiT('오늘 예정된 수업 내역을 확인해 주세요.', "Please check today's class schedule.")];
             return isEnglishUi() ? list.map(c => translateTimetableText(c)) : list;
         }
 
         function syncTimetableFromAcademicSystem() {
-            const iframe = document.getElementById('active-iframe');
-            if (!iframe || !iframe.contentDocument) return;
-            try {
-                const rows = iframe.contentDocument.querySelectorAll('table tr');
-                if (rows.length > 1) {
-                    const dayIdx = new Date().getDay();
-                    const extracted = [];
-                    rows.forEach((tr) => {
-                        const cells = Array.from(tr.querySelectorAll('th, td')).map(c => c.innerText.trim());
-                        if (cells[dayIdx + 1]) {
-                            extracted.push(`${cells[0] || ''} ${cells[dayIdx + 1]}`.trim());
-                        }
-                    });
-                    if (extracted.length > 0) {
-                        const customMap = { ...(window.getCloudTimetableCache ? window.getCloudTimetableCache() : {}) };
-                        customMap[dayIdx] = extracted.slice(0, 5);
-                        if (window.setCloudTimetableCache) {
-                            window.setCloudTimetableCache(customMap);
-                        }
-                    }
-                }
-            } catch (e) {}
+            // 이전 버전은 iframe의 아무 표나 긁어 클라우드 timetableMap에 저장했고, 시험대비표 같은 값이
+            // 섞여 시간표가 엉뚱하게 나왔습니다. 시간표는 academicTimetableByDay만 사용하므로 비활성화합니다.
         }
 
         function showToast(msg) {
@@ -1737,12 +2440,78 @@
             return { matchedGender };
         }
 
+        // ---- 실시간 DB 스냅샷 공용 조회 (레오 브리핑 · 임원회의 자리 발언 · 비서 노트 모달) ----
+        function getLeoLiveDeptSnapshotForSpeak() {
+            try {
+                const snap = window.leoDeptLiveSnapshot;
+                if (!snap || typeof snap !== 'object' || snap.unlocked === false) return null;
+                return snap;
+            } catch (e) { return null; }
+        }
+
+        function getLeoLiveDeptSummary(deptId, en) {
+            const snap = getLeoLiveDeptSnapshotForSpeak();
+            const d = snap && snap.departments ? snap.departments[deptId] : null;
+            if (!d) return '';
+            return String((en ? (d.summaryEn || d.summary) : d.summary) || '').trim();
+        }
+
+        function buildSecretaryLiveSnapshotHtml() {
+            const en = isEnglishUi();
+            const snap = getLeoLiveDeptSnapshotForSpeak();
+            const emptyMsg = en ? 'Live data is still loading or no record is registered yet.' : '실시간 데이터를 확인 중이거나 아직 등록된 기록이 없습니다.';
+            const title = en ? '📡 Live Department Database Status' : '📡 부서별 실시간 데이터베이스 현황';
+            if (!snap) {
+                return `
+                    <div id="secretary-live-db-block" class="p-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+                        <div class="font-extrabold text-slate-800 dark:text-white">${title}</div>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(emptyMsg)}</p>
+                    </div>`;
+            }
+            const depts = snap.departments || {};
+            const deptsHtml = departments.map(d => {
+                const live = depts[d.id];
+                const bodyLines = live
+                    ? (en ? ((Array.isArray(live.linesEn) && live.linesEn.length) ? live.linesEn : (live.lines || [])) : (live.lines || []))
+                    : [];
+                const body = bodyLines.length
+                    ? bodyLines.map(l => `<li>${escapeHtml(l)}</li>`).join('')
+                    : `<li class="text-slate-400">${escapeHtml(live ? (en ? (live.summaryEn || emptyMsg) : (live.summary || emptyMsg)) : emptyMsg)}</li>`;
+                const label = en ? `${meetingEnDeptName(d)} · ${meetingEnManager(d)}` : `${d.name} · ${d.manager}`;
+                return `
+                    <div class="rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/70 p-2.5 space-y-1">
+                        <div class="font-bold text-slate-800 dark:text-white text-[11px]">${escapeHtml(label)}</div>
+                        <ul class="list-disc pl-4 space-y-0.5 text-slate-600 dark:text-slate-300 text-[11px] leading-relaxed">${body}</ul>
+                    </div>`;
+            }).join('');
+            const blocked = Array.isArray(snap.apps) ? snap.apps.filter(a => a && a.access === 'blocked') : [];
+            const blockedHtml = blocked.length
+                ? `<p class="text-[11px] text-amber-600 dark:text-amber-400">${escapeHtml((en ? 'Not connected (separate project · Google sign-in only): ' : '미연결 앱(별도 프로젝트 · Google 로그인 전용): ') + blocked.map(a => en ? a.nameEn : a.name).join(', '))}</p>`
+                : '';
+            return `
+                <div id="secretary-live-db-block" class="p-4 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-2">
+                    <div class="font-extrabold text-indigo-800 dark:text-indigo-300">${title} <span class="text-[11px] font-semibold text-slate-400">(${escapeHtml(snap.fetchedAtKst || '')} KST · ${en ? 'real DB, read-only' : '실제 DB 읽기 전용'})</span></div>
+                    <div class="space-y-2">${deptsHtml}</div>
+                    ${blockedHtml}
+                </div>`;
+        }
+
         function buildLeoBriefingScript() {
             const en = isEnglishUi();
             const todayStr = formatTodayHeader();
             const classes = getTodayClassesFromAcademicDept();
             const classSummary = classes.join(', ');
             const pendingReports = safeGetAllReports().filter(r => !r.checked);
+            const emptyKo = '실시간 데이터를 확인 중이거나 아직 등록된 기록이 없습니다.';
+            const emptyEn = 'Live data is still loading or no record is registered yet.';
+            const liveLines = departments.map(d => {
+                const summary = getLeoLiveDeptSummary(d.id, en);
+                if (en) {
+                    const dn = (typeof meetingEnDeptName === 'function' ? meetingEnDeptName(d) : d.engName || d.name);
+                    return `${dn}: ${summary || emptyEn}`;
+                }
+                return `${d.name}: ${summary || emptyKo}`;
+            });
             if (en) {
                 const deptLines = departments.map(d => {
                     const deptReps = pendingReports.filter(r => r.deptId === d.id);
@@ -1753,7 +2522,7 @@
                     const cleanContent = String(latest.content || '').replace(/\n+/g, ' ');
                     return `${dn}, reported by ${mgr}, has a ${translateReportType(latest.type)} item: ${cleanContent}.`;
                 });
-                return `Good morning, Director Gi Nam. This is Leo, your executive secretary. Today is ${todayStr}. According to the Academic Operations timetable, today's classes are: ${classSummary}. Here is the summary of unread reports across all departments: ${deptLines.join(' ')} That is all.`;
+                return `Good morning, Director Gi Nam. This is Leo, your executive secretary. Today is ${todayStr}. According to the academic timetable, today's classes are: ${classSummary}. Live database status by department: ${liveLines.join(' ')} Summary of unread reports across all departments: ${deptLines.join(' ')} That is all.`;
             }
             const deptLines = departments.map(d => {
                 const deptReps = pendingReports.filter(r => r.deptId === d.id);
@@ -1762,14 +2531,21 @@
                 const cleanContent = String(latest.content || '').replace(/\n+/g, ' ');
                 return `${d.name} ${d.manager} 보고는 ${latest.type} 건으로, ${cleanContent}입니다.`;
             });
-            return `지남 원장님, 안녕하세요. 전담 비서 레오입니다. 오늘 ${todayStr}입니다. 학사운영팀 시간표 기준 오늘 수업은 ${classSummary} 예정되어 있습니다. 전 부서 미확인 보고 내용을 정리해 드리면, ${deptLines.join(' ')} 이상입니다.`;
+            return `지남 원장님, 안녕하세요. 전담 비서 레오입니다. 오늘 ${todayStr}입니다. 학사운영팀 시간표 기준 오늘 수업은 ${classSummary} 예정되어 있습니다. 실시간 데이터베이스 기준 부서별 현황입니다. ${liveLines.join(' ')} 전 부서 미확인 보고 내용을 정리해 드리면, ${deptLines.join(' ')} 이상입니다.`;
         }
 
         function playSecretaryBriefing(force = false) {
             if (!isPortalUnlocked || !force) return;
             stopVoiceSpeech();
-            speakNaturalText(buildLeoBriefingScript(), { gender: 'female', seatIndex: 0, rate: 0.98 });
             showToast(uiT('👩 여성 비서 레오가 오늘 수업과 전 부서 미확인 보고를 음성으로 안내합니다.', "Female secretary Leo briefs today's classes and all unread department reports by voice."));
+            const speakNow = () => speakNaturalText(buildLeoBriefingScript(), { gender: 'female', seatIndex: 0, rate: 0.98 });
+            try {
+                if (typeof window.refreshLeoLiveDeptSnapshot === 'function') {
+                    Promise.resolve(window.refreshLeoLiveDeptSnapshot(false)).then(speakNow).catch(speakNow);
+                    return;
+                }
+            } catch (e) {}
+            speakNow();
         }
 
         function requestSecretaryAuth() { authPurpose = 'SECRETARY'; openAuthModal(); }
@@ -1852,6 +2628,7 @@
                     : '기록된 비서 노트가 없습니다. 💬 레오 대화에서 "비서 노트에 ~ 기록해줘"라고 말씀하시면 여기에 쌓입니다.'}</p>`;
 
             document.getElementById('secretary-modal-body').innerHTML = `
+                ${buildSecretaryLiveSnapshotHtml()}
                 <div class="p-4 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 space-y-2">
                     <div class="font-extrabold text-sky-800 dark:text-sky-300">${en
                         ? `📅 Today (${formatTodayHeader()}) — Academic Operations Timetable`
@@ -1869,7 +2646,20 @@
                     ${secretaryNotesHtml}
                 </div>
             `;
-            document.getElementById('secretary-modal').classList.remove('hidden');
+            const secModalEl = document.getElementById('secretary-modal');
+            secModalEl.classList.remove('hidden');
+            // 모달을 열 때도 실시간 DB 스냅샷을 갱신(5분 캐시)하고, 갱신되면 상단 블록만 다시 그립니다.
+            try {
+                const p = window.refreshLeoLiveDeptSnapshot ? window.refreshLeoLiveDeptSnapshot(false) : null;
+                if (p && typeof p.then === 'function') {
+                    p.then(() => {
+                        const block = document.getElementById('secretary-live-db-block');
+                        if (block && !secModalEl.classList.contains('hidden')) {
+                            block.outerHTML = buildSecretaryLiveSnapshotHtml();
+                        }
+                    }).catch(() => {});
+                }
+            } catch (e) {}
         }
 
         function closeSecretaryModal() { document.getElementById('secretary-modal').classList.add('hidden'); }
@@ -1902,9 +2692,11 @@
                 if (en) {
                     const dn = meetingEnDeptName(d);
                     const mgr = meetingEnManager(d);
+                    // 미확인 보고가 없으면 지어내지 않고, 실시간 DB 스냅샷의 실제 요약을 말합니다.
+                    const liveSummary = getLeoLiveDeptSummary(d.id, true);
                     const latestMsg = deptReps.length > 0
                         ? deptReps.map(r => `${translateReportType(r.type)}: ${String(r.content || '').replace(/\n+/g, ' ')}`).join(' / ')
-                        : `${dn} morning preparation is complete. Today's classes and tasks are ready without issues.`;
+                        : (liveSummary || 'Live data is still loading or no record is registered yet.');
                     seats.push({
                         id: d.id, name: mgr, role: `${dn} · ${d.gender === 'male' ? 'Male' : 'Female'}`,
                         gender: d.gender || 'female', seatIndex: idx + 2, avatar: d.avatar,
@@ -1912,9 +2704,10 @@
                     });
                     return;
                 }
+                const liveSummaryKo = getLeoLiveDeptSummary(d.id, false);
                 const latestMsg = deptReps.length > 0
                     ? deptReps.map(r => `${r.type}: ${String(r.content || '').replace(/\n+/g, ' ')}`).join(' / ')
-                    : `${d.name} 아침 준비 사항입니다. 오늘 수업 및 업무 일정에 차질 없도록 준비했습니다.`;
+                    : (liveSummaryKo || '실시간 데이터를 확인 중이거나 아직 등록된 기록이 없습니다.');
                 seats.push({
                     id: d.id, name: d.manager, role: `${d.name} · ${d.gender === 'male' ? '남성' : '여성'}`,
                     gender: d.gender || 'female', seatIndex: idx + 2, avatar: d.avatar,
@@ -1925,11 +2718,24 @@
         }
 
         function openMorningMeetingModal() {
-            document.getElementById('meeting-modal').classList.remove('hidden');
+            const modalEl = document.getElementById('meeting-modal');
+            modalEl.classList.remove('hidden');
             renderRoundTableSeats();
             updateMeetingLiveStatusEl();
             renderMeetingDialogueLog();
             selectMeetingSeat(selectedSeatId || 'leo', false);
+            // 모달을 열 때 실시간 DB 스냅샷을 갱신(5분 캐시)하고, 갱신되면 각 자리 기본 발언을 다시 그립니다.
+            try {
+                const p = window.refreshLeoLiveDeptSnapshot ? window.refreshLeoLiveDeptSnapshot(false) : null;
+                if (p && typeof p.then === 'function') {
+                    p.then(() => {
+                        if (!modalEl || modalEl.classList.contains('hidden')) return;
+                        if (meetingLiveBusy) return;
+                        renderRoundTableSeats();
+                        selectMeetingSeat(selectedSeatId || 'leo', false);
+                    }).catch(() => {});
+                }
+            } catch (e) {}
         }
 
         function closeMeetingModal() {
@@ -2013,7 +2819,7 @@
             dept4: '내신전략팀 — 내신대비·내신 변형 문제·오답노트 담당. 시험 일정과 내신 대비 우선순위에 집중. 시험 일정·문항 분량·오답노트 작업량을 근거로 제안한다.',
             dept5: '재무경영팀 — 급여 관리·현 학원 선생님들 담당. 비용과 인건비에 현실적. 제안이 시간·인건비·수업 부담을 얼마나 늘리는지 따지고, 추가 비용 없이 되는 대안을 찾는다.',
             dept6: '학부모상담팀 — 상담 일지 관리·학원입학대기생관리 담당. 따뜻하지만 원칙적. 학부모 신뢰·민원·입학 대기생과의 약속을 근거로 말하고, 학부모에게 어떻게 비칠지 우려를 제기한다.',
-            dept7: '글로벌버디팀 — 버디 미션 현황·전화 영어 레벨 테스트·Zoom 화상 수업 담당. 활발하고 실행 지향적. 버디 미션 참여·전화 영어 레벨 테스트 응시·Zoom 수업 운영·학생 동기 부여 관점에서 아이디어를 보태거나 일정 부담을 걱정한다.'
+            dept7: '글로벌버디팀 — 버디 미션 현황·전화 영어 담당. 활발하고 실행 지향적. 버디 미션 참여·전화 영어 학습·학생 동기 부여 관점에서 아이디어를 보태거나 일정 부담을 걱정한다.'
         };
         const MEETING_MANAGER_PERSONAS_EN = {
             dept1: 'Academic Operations (timetable, class schedule/progress, student grades & learning). Meticulous planner; cites exact class days and times and class names, and worries about schedule conflicts, make-up classes, and preparation time.',
@@ -2022,7 +2828,7 @@
             dept4: 'Test Prep Strategy (school exam prep, modified questions, wrong-answer notes). Focused on exam calendars and priorities; cites exam dates, question volume, and wrong-answer note workload.',
             dept5: 'Finance & Management (payroll, current teachers). Cost-conscious realist; weighs how a proposal adds hours, payroll, or teaching load, and finds options that cost nothing extra.',
             dept6: 'Parent Consulting (consultation records, enrollment waitlist). Warm but principled; speaks for parent trust, complaints, and commitments to waitlisted families, and raises how parents will perceive a plan.',
-            dept7: 'Global Buddy (buddy missions, phone English level tests, Zoom live sessions). Energetic and execution-minded; adds ideas or worries about buddy participation, phone English level test participation, Zoom session operations, and student motivation.'
+            dept7: 'Global Buddy (buddy missions, phone English). Energetic and execution-minded; adds ideas or worries about buddy mission participation, phone English practice, and student motivation.'
         };
 
         function meetingT(ko, en) {
@@ -2138,10 +2944,10 @@
                     '[DISCUSSION RULES — MUST FOLLOW]',
                     '1. Pick the 3–4 managers most relevant to the CEO\'s agenda and create a real back-and-forth discussion in which they call one another by name. The LAST turn must be Leo the secretary (seatId "leo") giving an executive summary. Total turns: 4–5.',
                     '2. NEVER use canned filler such as "Yes, Director, I understand and will reflect it." or "Confirmed, we will apply it." No manager may open or close with a generic acknowledgment.',
-                    '3. Every manager must explicitly cite at least one real item of their own department\'s data or numbers from [CURRENT PORTAL STATE] (e.g., a day/time/class from the weekly timetable, the count of unread department reports, the date/content of the latest report, or a secretary note). Use ONLY facts present in [CURRENT PORTAL STATE].',
+                    '3. Every manager must explicitly cite at least one real item of their own department\'s data or numbers from the "■ Department live database status" section or the "■ Full weekly timetable (Mon–Sun)" section in [CURRENT PORTAL STATE] (e.g., latest class progress, missing homework names, waitlist count, exam scores, buddy mission status, a day/time/class from the weekly timetable, or the count/date/content of the latest report). Use ONLY values present there.',
                     '4. Managers must address each other by name (e.g., "Manager Jihun", "Manager Seoyeon") and complement, raise concerns, or push back realistically ("That is true, Manager Jihun, but right after Tuesday\'s 16:40 M3 class…").',
                     '5. Each manager actively states what is needed and ONE concrete action plan.',
-                    '6. Never invent facts. If data is missing, say honestly that there is no report yet and it needs to be checked.',
+                    '6. ABSOLUTE RULE — never invent facts, numbers, schedules, or student names. Cite ONLY values inside "■ Department live database status" and "■ Full weekly timetable (Mon–Sun)". If data is missing or a department shows not connected, say honestly that live data is still being checked or there is no record on that page yet.',
                     '7. Use natural spoken meeting English. Each turn.text is 2–4 sentences: no markdown, no lists, no emoji, natural to read aloud.',
                     '8. seatId must be an actual department id from [MANAGER ROSTER] or "leo". speaker must be in the form "Manager Name (Department)" in English (e.g., "Manager Seoyeon (Academic Operations)"); Leo is "Leo (Secretary, Summary)".',
                     '9. actionItems: up to 4 concrete action items agreed in the meeting, one per department: {"deptId":"actual dept id","content":"one English sentence stating owner and deadline"}. If none, use [].',
@@ -2154,7 +2960,7 @@
                     '[RECENT MEETING DIALOGUE (last 8 lines — continue naturally)]',
                     recentLines,
                     '',
-                    '[CURRENT PORTAL STATE · full 7-day timetable + latest real department reports + secretary notes]',
+                    '[CURRENT PORTAL STATE · full 7-day timetable (academicTimetableByDay) + live department database status + latest real department reports + secretary notes]',
                     portalContext
                 ].join('\n');
             }
@@ -2166,10 +2972,10 @@
                 '[회의 규칙 — 반드시 지킬 것]',
                 '1. 원장님 발언(안건)과 가장 관련 있는 매니저 3~4명을 골라 서로 이름을 부르며 주고받는 티키타카 토론을 만든다. 마지막 턴은 반드시 레오 비서(seatId "leo")가 총괄 정리한다. turns는 총 4~5개다.',
                 '2. 절대 금지: "원장님 확인했습니다, 반영하겠습니다", "확인했습니다", "반영하겠습니다" 같은 뻔한 복붙 대답. 어떤 매니저도 이 상투구로 시작하거나 끝내지 않는다.',
-                '3. 각 매니저는 자기 부서의 실제 데이터·수치를 최소 1개 직접 언급한다. (예: 주간 시간표의 요일·시각·반 이름, 부서별 미확인 보고 건수, 최신 보고 내용·날짜, 비서 노트 내용) 아래 [현재 포털 상태]에 있는 내용만 근거로 삼는다.',
+                '3. 각 매니저는 자기 부서의 실제 데이터·수치를 최소 1개 직접 언급한다. (예: 수업 진도 최신 내역, 숙제 미이행 학생 수, 입학 대기생 인원, 상담 일지 건수, 시험 점수, 버디 미션 현황, 주간 시간표의 요일·시각·반 이름, 부서별 미확인 보고 건수·최신 보고 내용) 아래 [현재 포털 상태]의 "■ 부서별 실시간 데이터베이스 현황"과 "■ 주간 전체 시간표(월~일)" 안에 있는 값만 근거로 삼는다.',
                 '4. 앞 매니저의 이름(예: "서연 매니저", "지훈 매니저")을 부르며 보완·우려·현실적 반박을 한다. ("지훈 매니저 말도 맞지만…", "서연 매니저가 말한 화요일 16:40 중3 수업 뒤에는…")',
                 '5. 각 매니저는 필요한 것과 구체적 실행안 1가지를 능동적으로 제시한다.',
-                '6. [현재 포털 상태]에 없는 사실은 지어내지 않는다. 자료가 없으면 "아직 보고가 없어 확인이 필요합니다"처럼 솔직하게 말한다.',
+                '6. 절대 규칙 — 없는 수치·일정·학생 이름은 절대 지어내지 않는다. 반드시 제공된 "■ 부서별 실시간 데이터베이스 현황"과 "■ 주간 전체 시간표" 안의 값만 인용한다. 자료가 없거나 미연결 부서이면 "실시간 데이터를 확인 중이거나 해당 페이지에 아직 기록이 없습니다"라고 솔직하게 말한다.',
                 '7. 말투는 실제 회의 구어체 존댓말. turn.text는 2~4문장으로, 마크다운·목록·이모지 없이 소리 내어 읽기 자연스럽게 쓴다.',
                 '8. seatId는 [매니저 명단]의 실제 id 또는 "leo"만 쓴다. speaker는 "매니저명 (부서명)" 형식(예: "서연 매니저 (학사운영팀)"), 레오는 "레오 비서 (총괄 정리)".',
                 '9. actionItems에는 회의에서 실제로 하기로 한 구체적 실행안을 부서별로 최대 4건 넣는다. 각 항목은 {"deptId":"실제 부서 id","content":"기한과 담당이 드러나는 한 문장 실행안"}. 실행안이 없으면 [].',
@@ -2182,13 +2988,14 @@
                 '[최근 회의 대화 (최근 8줄 · 이어서 자연스럽게 토론할 것)]',
                 recentLines,
                 '',
-                '[현재 포털 상태 · 주간 7일 전체 시간표 + 부서별 실제 최신 보고 + 비서 노트]',
+                '[현재 포털 상태 · 주간 7일 전체 시간표(academicTimetableByDay) + 부서별 실시간 데이터베이스 현황 + 부서별 실제 최신 보고 + 비서 노트]',
                 portalContext
             ].join('\n');
         }
 
         async function callMeetingGemini(ceoText) {
             const settings = loadLeoAiSettings();
+            await ensureLeoDeptLiveFresh();
             const en = (typeof isEnglishUi === 'function' ? isEnglishUi() : currentLang === 'en');
             const payload = {
                 systemInstruction: { parts: [{ text: buildExecutiveMeetingSystemPrompt() }] },
@@ -2872,9 +3679,14 @@
 
                 const teamsHtml = dept.teams.map((team, tIdx) => {
                     const tName = isEn ? (team.engName || team.name) : team.name;
+                    const safeDeptId = seaJsAttrStr(dept.id);
+                    const safeTeamId = seaJsAttrStr(team.id);
+                    const teamClick = isEditMode
+                        ? `openEditTeamModal('${safeDeptId}', '${safeTeamId}', ${tIdx})`
+                        : `switchTab('${safeTeamId}', '${seaJsAttrStr(tName)}', '${seaJsAttrStr(team.url || '')}')`;
                     return `
                         <div class="flex items-center justify-between group">
-                            <button onclick="${isEditMode ? `openEditTeamModal('${dept.id}', '${team.id}', ${tIdx})` : `switchTab('${team.id}', '${tName}', '${team.url || ''}')`}"
+                            <button onclick="${teamClick}"
                                     class="flex-1 text-left py-2 px-2.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition flex items-center space-x-2 min-w-0">
                                 <span class="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0"></span>
                                 <span class="text-xs font-medium truncate">${escapeHtml(tName)}</span>
@@ -2882,10 +3694,10 @@
                             </button>
                             ${isEditMode ? `
                                 <div class="flex items-center space-x-0.5 ml-1 shrink-0">
-                                    <button onclick="moveTeamOrder('${dept.id}', ${tIdx}, -1)" class="p-1 text-slate-400 hover:text-indigo-500 text-[11px]">↑</button>
-                                    <button onclick="moveTeamOrder('${dept.id}', ${tIdx}, 1)" class="p-1 text-slate-400 hover:text-indigo-500 text-[11px]">↓</button>
-                                    <button onclick="openEditTeamModal('${dept.id}', '${team.id}', ${tIdx})" class="p-1 text-indigo-500 text-xs">✏️</button>
-                                    <button onclick="deleteTeam('${dept.id}', '${team.id}', ${tIdx})" class="p-1 text-rose-500 text-xs">✕</button>
+                                    <button onclick="moveTeamOrder('${safeDeptId}', ${tIdx}, -1)" class="p-1 text-slate-400 hover:text-indigo-500 text-[11px]">↑</button>
+                                    <button onclick="moveTeamOrder('${safeDeptId}', ${tIdx}, 1)" class="p-1 text-slate-400 hover:text-indigo-500 text-[11px]">↓</button>
+                                    <button onclick="openEditTeamModal('${safeDeptId}', '${safeTeamId}', ${tIdx})" class="p-1 text-indigo-500 text-xs">✏️</button>
+                                    <button onclick="deleteTeam('${safeDeptId}', '${safeTeamId}', ${tIdx})" class="p-1 text-rose-500 text-xs">✕</button>
                                 </div>
                             ` : ''}
                         </div>
@@ -2894,12 +3706,13 @@
 
                 const card = document.createElement('div');
                 card.className = 'relative flex flex-col bg-white dark:bg-[#1E2638] rounded-2xl border border-slate-200 dark:border-slate-700/80 shadow-md overflow-hidden transition duration-200 w-full';
+                const safeDeptIdCard = seaJsAttrStr(dept.id);
                 card.innerHTML = `
                     <div class="hidden lg:block org-line-v-down"></div>
                     <div class="bg-slate-100 dark:bg-[#161E31] border-b border-slate-200/70 dark:border-slate-700/70 px-4 py-3.5 text-center relative">
                         <h3 class="text-sm font-extrabold text-slate-900 dark:text-white truncate">${escapeHtml(displayDeptName)}</h3>
                         <p class="text-[10px] font-semibold text-slate-600 dark:text-slate-400 truncate mt-0.5">${escapeHtml(displaySubName)}</p>
-                        <button onclick="openEditModal('${dept.id}')" class="${isEditMode ? 'flex' : 'hidden'} absolute right-2 top-2 w-6 h-6 rounded bg-slate-900/10 dark:bg-white/10 items-center justify-center text-xs">✏️</button>
+                        <button onclick="openEditModal('${safeDeptIdCard}')" class="${isEditMode ? 'flex' : 'hidden'} absolute right-2 top-2 w-6 h-6 rounded bg-slate-900/10 dark:bg-white/10 items-center justify-center text-xs">✏️</button>
                     </div>
                     <div class="${dept.bannerColor || 'bg-[#3B66B8]'} px-4 py-4 flex flex-col items-center text-white">
                         <img src="${dept.avatar}" onerror="this.src=FALLBACK_CEO_AVATAR" alt="${escapeHtml(displayManager)}" class="w-14 h-14 rounded-full object-cover object-top border-2 border-white/80 shadow-md mb-2">
@@ -2908,12 +3721,12 @@
                     <div class="p-3.5 flex-1 flex flex-col justify-between bg-white dark:bg-[#242E42]">
                         <div class="space-y-1">${teamsHtml}</div>
                         <div class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-700/70">
-                            <button onclick="requestDeptReportAuth('${dept.id}')" class="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800/90 dark:hover:bg-indigo-950/70 text-slate-700 dark:text-indigo-300 border border-slate-200/80 dark:border-slate-700 text-xs font-bold flex items-center justify-between transition">
+                            <button onclick="requestDeptReportAuth('${safeDeptIdCard}')" class="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800/90 dark:hover:bg-indigo-950/70 text-slate-700 dark:text-indigo-300 border border-slate-200/80 dark:border-slate-700 text-xs font-bold flex items-center justify-between transition">
                                 <span>🔒 ${isEn ? 'Dept. Reports' : '업무 보고함'}</span>
                                 ${pendingCount > 0 ? `<span class="px-1.5 py-0.5 text-[10px] bg-rose-500 text-white rounded-full">${pendingCount}</span>` : `<span class="text-[10px] text-slate-400">🔒</span>`}
                             </button>
                         </div>
-                        <button onclick="openAddTeamModal('${dept.id}')" class="${isEditMode ? 'block' : 'hidden'} mt-3 w-full py-2 border border-dashed border-slate-300 dark:border-slate-600 rounded-xl text-[11px] font-semibold text-slate-500 dark:text-slate-300">${isEn ? '+ Add Sub-team' : '+ 하위 팀 추가'}</button>
+                        <button onclick="openAddTeamModal('${safeDeptIdCard}')" class="${isEditMode ? 'block' : 'hidden'} mt-3 w-full py-2 border border-dashed border-slate-300 dark:border-slate-600 rounded-xl text-[11px] font-semibold text-slate-500 dark:text-slate-300">${isEn ? '+ Add Sub-team' : '+ 하위 팀 추가'}</button>
                     </div>
                 `;
                 container.appendChild(card);
@@ -2936,7 +3749,7 @@
             departments.forEach(dept => {
                 dept.teams.forEach(team => {
                     const label = isEn ? (team.engName || team.name) : team.name;
-                    html += `<button onclick="switchTab('${team.id}', '${label}', '${team.url || ''}')" class="flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-white py-1 px-2.5 shrink-0"><span class="text-xs font-semibold truncate max-w-[96px]">${escapeHtml(label)}</span></button>`;
+                    html += `<button onclick="switchTab('${seaJsAttrStr(team.id)}', '${seaJsAttrStr(label)}', '${seaJsAttrStr(team.url || '')}')" class="flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-white py-1 px-2.5 shrink-0"><span class="text-xs font-semibold truncate max-w-[96px]">${escapeHtml(label)}</span></button>`;
                 });
             });
             nav.innerHTML = html;
@@ -3215,7 +4028,14 @@
             reader.readAsDataURL(file);
         }
 
-        function saveToStorage() { window.departments = departments; renderAll(); window.saveCloudPortalState?.(); }
+        // 조직 개편(부서/하위 팀 추가·수정·삭제·순서 변경·기본값 복원)을 저장할 때는 orgCustomized=true를
+        // 함께 저장해서, 클라우드 동기화가 사용자가 지운 팀을 다시 되살리지 않게 합니다.
+        function saveToStorage() {
+            window.__orgCustomizedByUser = true;
+            window.departments = departments;
+            renderAll();
+            window.saveCloudPortalState?.({ orgCustomized: true });
+        }
         function saveReportsToStorage() { window.reports = reports; renderAll(); window.saveCloudPortalState?.(); }
 
         function updateUnreadBadge() {
@@ -3239,6 +4059,24 @@
         window.renderAll = renderAll;
         window.renderReportList = renderReportList;
         window.showToast = showToast;
+        // 인라인 onclick 핸들러가 어느 실행 환경에서도 확실히 찾을 수 있도록 재조직 관련 함수를 window에 노출합니다.
+        window.toggleEditMode = toggleEditMode;
+        window.openEditModal = openEditModal;
+        window.openAddDeptModal = openAddDeptModal;
+        window.openAddTeamModal = openAddTeamModal;
+        window.openEditTeamModal = openEditTeamModal;
+        window.deleteTeam = deleteTeam;
+        window.moveTeamOrder = moveTeamOrder;
+        window.saveReorg = saveReorg;
+        window.closeModal = closeModal;
+        window.resetDefaultOrg = resetDefaultOrg;
+        window.confirmDeleteDepartment = confirmDeleteDepartment;
+        window.closeConfirmModal = closeConfirmModal;
+        window.renderDepartments = renderDepartments;
+        window.switchTab = switchTab;
+        window.openMorningMeetingModal = openMorningMeetingModal;
+        window.closeMeetingModal = closeMeetingModal;
+        window.unlockPortalScreen = unlockPortalScreen;
 
         window.addEventListener('DOMContentLoaded', () => {
             try {
@@ -3499,6 +4337,10 @@
             return 'none';
         }
 
+        // Gemini 503/429(일시 과부하·한도) 자동 재시도: 1.5초 대기 후 1회 → 3초 대기 후 2회
+        let LEO_GEMINI_RETRY_DELAYS_MS = [1500, 3000];
+        let LEO_GEMINI_RETRY_STATUSES = [503, 429];
+
         async function leoGeminiRequest(settings, payload, timeoutMs) {
             const mode = leoAiModeOf(settings);
             if (mode === 'none') {
@@ -3509,33 +4351,46 @@
             }
             const model = settings.model || LEO_AI_DEFAULT_MODEL;
             const limitMs = timeoutMs || LEO_AI_TIMEOUT_MS;
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), limitMs);
             let url;
-            let fetchOpts;
-            if (mode === 'proxy') {
-                url = settings.proxyUrl;
-                const headers = { 'Content-Type': 'application/json' };
-                if (settings.adminToken) headers['X-Admin-Token'] = settings.adminToken;
-                fetchOpts = { method: 'POST', headers, body: JSON.stringify({ model, payload }), signal: controller.signal };
-            } else {
-                url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.geminiApiKey)}`;
-                fetchOpts = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: controller.signal };
-            }
-            let response;
-            try {
-                response = await fetch(url, fetchOpts);
-            } catch (fetchErr) {
+            if (mode === 'proxy') url = settings.proxyUrl;
+            else url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.geminiApiKey)}`;
+            const buildFetchOpts = (signal) => {
+                if (mode === 'proxy') {
+                    const headers = { 'Content-Type': 'application/json' };
+                    if (settings.adminToken) headers['X-Admin-Token'] = settings.adminToken;
+                    return { method: 'POST', headers, body: JSON.stringify({ model, payload }), signal };
+                }
+                return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal };
+            };
+            let response = null;
+            let attemptCount = 0;
+            const retryDelays = Array.isArray(LEO_GEMINI_RETRY_DELAYS_MS) ? LEO_GEMINI_RETRY_DELAYS_MS : [];
+            const retryStatuses = Array.isArray(LEO_GEMINI_RETRY_STATUSES) ? LEO_GEMINI_RETRY_STATUSES : [503, 429];
+            for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+                attemptCount = attempt + 1;
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), limitMs);
+                try {
+                    response = await fetch(url, buildFetchOpts(controller.signal));
+                } catch (fetchErr) {
+                    clearTimeout(timer);
+                    const aborted = fetchErr && (fetchErr.name === 'AbortError' || /abort/i.test(String(fetchErr.message || '')));
+                    const err = new Error(aborted ? 'timeout' : 'network');
+                    err.code = aborted ? 'LEO_TIMEOUT' : 'LEO_NETWORK';
+                    err.userMessage = aborted
+                        ? leoT(`⌛ Gemini 응답이 ${Math.round(limitMs / 1000)}초 안에 오지 않았습니다. 잠시 후 다시 말씀해 주세요.`, `⌛ Gemini did not respond within ${Math.round(limitMs / 1000)} seconds. Please speak again in a moment.`)
+                        : leoT('📡 Gemini API에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.', '📡 Could not connect to the Gemini API. Please check your internet connection.');
+                    throw err;
+                }
                 clearTimeout(timer);
-                const aborted = fetchErr && (fetchErr.name === 'AbortError' || /abort/i.test(String(fetchErr.message || '')));
-                const err = new Error(aborted ? 'timeout' : 'network');
-                err.code = aborted ? 'LEO_TIMEOUT' : 'LEO_NETWORK';
-                err.userMessage = aborted
-                    ? leoT(`⌛ Gemini 응답이 ${Math.round(limitMs / 1000)}초 안에 오지 않았습니다. 잠시 후 다시 말씀해 주세요.`, `⌛ Gemini did not respond within ${Math.round(limitMs / 1000)} seconds. Please speak again in a moment.`)
-                    : leoT('📡 Gemini API에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.', '📡 Could not connect to the Gemini API. Please check your internet connection.');
-                throw err;
+                // 503·429(일시 과부하/한도)이면 대기 후 자동 재시도 (1차 1.5초 → 2차 3초)
+                if (retryStatuses.includes(response.status) && attempt < retryDelays.length) {
+                    const delayMs = Number(retryDelays[attempt]) || 0;
+                    try { await new Promise(resolve => setTimeout(resolve, delayMs)); } catch (e) {}
+                    continue;
+                }
+                break;
             }
-            clearTimeout(timer);
             const rawBody = await response.text().catch(() => '');
             let data = null;
             try { data = rawBody ? JSON.parse(rawBody) : null; } catch (e) { data = null; }
@@ -3544,12 +4399,14 @@
                 const detail = String((data && data.error && data.error.message) || '').slice(0, 160);
                 const err = new Error('HTTP ' + status);
                 err.status = status;
+                err.attempts = attemptCount;
                 err.code = 'LEO_HTTP_' + status;
                 if (status === 401) err.userMessage = leoT('🔑 Gemini API 키 인증에 실패했습니다(401). 설정에서 키를 다시 확인해 주세요.', '🔑 Gemini API key authentication failed (401). Please check the key in Settings.');
                 else if (status === 403) err.userMessage = leoT('🔑 Gemini API 키 권한이 없습니다(403). 키 권한을 확인해 주세요.', '🔑 The Gemini API key has no permission (403). Please check the key permissions.');
                 else if (status === 404) err.userMessage = leoT(`🤖 모델명 "${model}"을(를) 찾을 수 없습니다(404). 설정에서 lite(빠름) 버튼으로 다시 선택해 주세요.`, `🤖 Model "${model}" was not found (404). Please select lite (fast) again in Settings.`);
-                else if (status === 429) err.userMessage = leoT('⏳ Gemini 무료 호출 한도를 넘었습니다(429). 1분 정도 뒤에 다시 말씀해 주세요.', '⏳ Gemini free-tier rate limit reached (429). Please speak again in about a minute.');
-                else if (status >= 500) err.userMessage = leoT(`🛠 Gemini 서버 오류(${status})입니다. 잠시 후 다시 시도해 주세요.`, `🛠 Gemini server error (${status}). Please try again in a moment.`);
+                else if (status === 429) err.userMessage = leoT('⏳ Gemini 무료 호출 한도를 넘었습니다(429 · 자동 재시도 2회 후에도 실패). 1분 정도 뒤에 다시 말씀해 주세요.', '⏳ Gemini free-tier rate limit reached (429 · still failing after 2 automatic retries). Please speak again in about a minute.');
+                else if (status === 503) err.userMessage = leoT('🛠 Gemini 서버가 일시적으로 과부하입니다(503 · 자동 재시도 2회 후에도 실패). 잠시 후 다시 말씀해 주세요.', '🛠 Gemini is temporarily overloaded (503 · still failing after 2 automatic retries). Please try again in a moment.');
+                else if (status >= 500) err.userMessage = leoT(`🛠 Gemini 서버 오류(${status} · 자동 재시도 후에도 실패)입니다. 잠시 후 다시 시도해 주세요.`, `🛠 Gemini server error (${status} · still failing after automatic retries). Please try again in a moment.`);
                 else err.userMessage = leoT(`⚠️ Gemini 요청 오류(${status})${detail ? ' · ' + detail : ''}`, `⚠️ Gemini request error (${status})${detail ? ' · ' + detail : ''}`);
                 throw err;
             }
@@ -3677,12 +4534,8 @@
                     const dayOrder = [1, 2, 3, 4, 5, 6, 0];
                     lines.push(en ? '■ Full weekly timetable (Mon–Sun):' : '■ 주간 전체 시간표(월~일):');
                     dayOrder.forEach(dIdx => {
-                        let dayList = [];
-                        try {
-                            const customMap = window.getCloudTimetableCache ? window.getCloudTimetableCache() : {};
-                            if (Array.isArray(customMap[dIdx]) && customMap[dIdx].length > 0) dayList = customMap[dIdx];
-                        } catch (e) {}
-                        if (!dayList.length) dayList = academicTimetableByDay[dIdx] || [];
+                        // 시간표는 실제 academicTimetableByDay(월~일)만 사용합니다.
+                        const dayList = academicTimetableByDay[dIdx] || [];
                         const entries = en ? dayList.map(c => translateTimetableText(c)) : dayList;
                         lines.push(`  - ${dayNames[dIdx]}: ${entries.length ? entries.join(', ') : (en ? 'No classes' : '수업 없음')}`);
                     });
@@ -3722,10 +4575,83 @@
                 lines.push(en ? `■ Secretary notes (${notes.length})` : `■ 비서 노트 (${notes.length}건)`);
                 if (notes.length === 0) lines.push(en ? '- None' : '- 없음');
                 else notes.slice(0, 8).forEach(n => lines.push(`- ${n.date || ''} ${leoTruncate(n.content, 110)}`));
+
+                // ■ 부서별 실시간 데이터베이스 현황 (전 부서 서브 앱의 실제 Firestore DB 요약)
+                lines.push(buildLeoDeptLiveSection(en));
             } catch (e) {
                 lines.push(en ? '(Could not load part of the portal context.)' : '(포털 컨텍스트 일부를 불러오지 못했습니다.)');
             }
             return lines.join('\n');
+        }
+
+        function buildLeoDeptLiveSection(en) {
+            const lines = [];
+            lines.push('');
+            let snap = null;
+            try { snap = window.leoDeptLiveSnapshot; } catch (e) { snap = null; }
+            if (!snap || typeof snap !== 'object') {
+                lines.push(en
+                    ? '■ Department live database status: not loaded yet. Tell the Director honestly that live data is being checked or no record is registered yet; never guess.'
+                    : '■ 부서별 실시간 데이터베이스 현황: 아직 불러오지 않았습니다. 실시간 데이터를 확인 중이거나 아직 등록된 기록이 없다고 솔직히 말하고 추측하지 않습니다.');
+                return lines.join('\n');
+            }
+            if (snap.unlocked === false) {
+                lines.push(en
+                    ? '■ Department live database status: portal locked — sensitive data was not read.'
+                    : '■ 부서별 실시간 데이터베이스 현황: 포털 잠금 상태 — 민감 데이터는 읽지 않았습니다.');
+                return lines.join('\n');
+            }
+            const stamp = snap.fetchedAtKst || '';
+            lines.push(en
+                ? `■ Department live database status (real Firestore DB, read-only · ${stamp} KST)`
+                : `■ 부서별 실시간 데이터베이스 현황 (${stamp} KST 기준 · 실제 Firestore DB 읽기 전용)`);
+            const depts = snap.departments || {};
+            const order = ['dept1', 'dept2', 'dept3', 'dept4', 'dept5', 'dept6', 'dept7'];
+            const ids = order.filter(id => depts[id]).concat(Object.keys(depts).filter(id => !order.includes(id)));
+            ids.forEach(id => {
+                const d = depts[id];
+                if (!d) return;
+                lines.push(`- [${id}] ${en ? (d.nameEn || d.name || id) : (d.name || id)}`);
+                const body = en
+                    ? ((Array.isArray(d.linesEn) && d.linesEn.length) ? d.linesEn : (Array.isArray(d.lines) ? d.lines : []))
+                    : (Array.isArray(d.lines) ? d.lines : []);
+                if (body.length) {
+                    body.forEach(b => lines.push(`  ${b}`));
+                } else {
+                    lines.push(en
+                        ? `  · ${d.summaryEn || 'Live data is still loading or no record is registered yet.'}`
+                        : `  · ${d.summary || '실시간 데이터를 확인 중이거나 아직 등록된 기록이 없습니다.'}`);
+                }
+            });
+            const apps = Array.isArray(snap.apps) ? snap.apps : [];
+            const blocked = apps.filter(a => a && a.access === 'blocked');
+            if (blocked.length) {
+                const names = blocked.map(a => en ? `${a.nameEn} (${a.project})` : `${a.name} (${a.project})`).join(', ');
+                lines.push(en
+                    ? `- Not connected (separate project sea-portal-private-sync · Google sign-in only): ${names}`
+                    : `- 미연결 앱(별도 프로젝트 sea-portal-private-sync · Google 로그인 전용): ${names}`);
+            }
+            const down = apps.filter(a => a && a.access !== 'blocked' && a.connected === false);
+            if (down.length) {
+                const names = down.map(a => en ? `${a.nameEn} (${a.error || 'error'})` : `${a.name} (${a.error || '오류'})`).join(', ');
+                lines.push(en ? `- Read failed this refresh: ${names}` : `- 이번 갱신에서 읽지 못한 앱: ${names}`);
+            }
+            lines.push(en
+                ? '- Cite ONLY values inside this live database section and the weekly timetable. Never invent numbers, schedules, or student names. If an item is not recorded there, say honestly: "there is no record on that page yet."'
+                : '- 이 실시간 DB 섹션과 주간 시간표 안에 있는 값만 인용한다. 없는 수치·일정·학생 이름은 절대 지어내지 말고, 기록이 없으면 "해당 페이지에 아직 기록이 없습니다"라고 솔직히 답한다.');
+            return lines.join('\n');
+        }
+
+        // 레오 대화 · 임원회의 직전에 실시간 DB 스냅샷을 최신으로 맞춥니다. (5분 캐시 · 최대 4초 대기)
+        async function ensureLeoDeptLiveFresh() {
+            try {
+                if (typeof window.refreshLeoLiveDeptSnapshot === 'function') {
+                    await Promise.race([
+                        Promise.resolve(window.refreshLeoLiveDeptSnapshot(false)).catch(() => null),
+                        new Promise(resolve => setTimeout(() => resolve(null), 4000))
+                    ]);
+                }
+            } catch (e) {}
         }
 
         function buildLeoSystemPrompt() {
@@ -3734,6 +4660,7 @@
                     'You are "Leo", the dedicated executive secretary of Seattle English Academy (SEA). You have turn-based voice conversations with Director Gi Nam (CEO).',
                     'ALWAYS reply in 100% natural, spoken ENGLISH. Do not use Korean or Hangul at all. Keep reply to 2–3 sentences (under 15 seconds to read aloud). No emoji, markdown, or bullet symbols.',
                     'Base every answer only on facts in [CURRENT PORTAL STATE] below. If something is not there, do not guess — say it needs to be checked.',
+                    'For real data, cite ONLY values in the "■ Department live database status" section and the "■ Full weekly timetable (Mon–Sun)" section below. Never invent numbers, schedules, or student names. If an item is not recorded there, answer honestly that "there is no record on that page yet."',
                     'Create an action only when the Director clearly instructs it. For questions, small talk, or lookups, set action to null.',
                     'Only two actions are allowed:',
                     '1) {"type":"add_report","deptId":"actual dept1~dept7 id","reportType":"Director Instruction","content":"instruction to register in reports"}',
@@ -3749,6 +4676,7 @@
                 '너는 Seattle English Academy(SEA)의 전담 비서 "레오"다. 지남 원장님(CEO)과 음성으로 주고받는 턴제 대화를 한다.',
                 '항상 한국어 구어체 존댓말로, reply는 2~3문장(읽어서 15초 이내)으로 짧고 자연스럽게 말한다. 이모지, 마크다운, 목록 기호는 넣지 않는다.',
                 '아래 [현재 포털 상태]에 있는 사실만 근거로 답하고, 없는 내용은 추측하지 말고 확인이 필요하다고 말한다.',
+                '부서별 실제 DB 값은 [현재 포털 상태]의 "■ 부서별 실시간 데이터베이스 현황"과 "■ 주간 전체 시간표(월~일)" 안에 있는 값만 인용한다. 없는 수치·일정·학생 이름은 절대 지어내지 말고, 기록이 없으면 "해당 페이지에 아직 기록이 없습니다"라고 솔직히 답한다.',
                 'action은 원장님이 분명하게 지시했을 때만 만든다. 질문, 잡담, 조회에는 action을 null로 둔다.',
                 '허용된 action은 딱 두 가지다.',
                 '1) {"type":"add_report","deptId":"dept1~dept7 중 실제 id","reportType":"원장 지시","content":"보고함에 등록할 지시 내용"}',
@@ -3763,6 +4691,7 @@
 
         async function callLeoGemini(userText) {
             const settings = loadLeoAiSettings();
+            await ensureLeoDeptLiveFresh();
             const contents = [];
             leoLiveHistory.slice(-10).forEach(h => {
                 if (h && h.text) contents.push({ role: h.role === 'model' ? 'model' : 'user', parts: [{ text: h.text }] });
@@ -4056,11 +4985,41 @@
             } else if (!hasConn) {
                 showLeoChatNotice(leoT('🔑 위에서 Gemini API 키를 한 번만 저장해 주세요', '🔑 Save your Gemini API key once above'), 'amber', true);
             }
+            // 모달을 열 때 실시간 DB 스냅샷을 갱신(5분 캐시)합니다.
+            try {
+                if (isLeoPortalUnlockedSafe() && typeof window.refreshLeoLiveDeptSnapshot === 'function') {
+                    Promise.resolve(window.refreshLeoLiveDeptSnapshot(false)).catch(() => {});
+                }
+            } catch (e) {}
             setTimeout(() => {
                 const input = document.getElementById('leo-chat-input');
                 if (input) { try { input.focus(); } catch (e) {} }
             }, 80);
         }
+
+        // 수동 '🔄 실시간 새로고침' 버튼: 캐시를 무시하고 전 부서 실시간 DB를 다시 읽습니다.
+        async function refreshLeoDeptLiveFromUi() {
+            if (!isLeoPortalUnlockedSafe()) {
+                showLeoChatNotice(leoT('🔒 포털 잠금이 풀린 뒤에 실시간 DB를 새로 읽을 수 있습니다.', '🔒 You can refresh the live databases after unlocking the portal.'), 'amber', true);
+                return;
+            }
+            const btn = document.getElementById('leo-chat-refresh-db-btn');
+            if (btn) { btn.disabled = true; btn.innerText = leoT('⏳ 불러오는 중...', '⏳ Loading...'); }
+            try {
+                let snap = null;
+                if (typeof window.refreshLeoLiveDeptSnapshot === 'function') snap = await window.refreshLeoLiveDeptSnapshot(true);
+                const stamp = (snap && snap.fetchedAtKst) || leoNowStamp();
+                const apps = snap && Array.isArray(snap.apps) ? snap.apps : [];
+                const okCount = apps.filter(a => a && a.connected).length;
+                const total = apps.length;
+                showLeoChatNotice(leoT(`🔄 실시간 DB를 새로 읽었습니다. (${stamp} 기준 · 연결 ${okCount}/${total}개 앱)`, `🔄 Reloaded the live databases. (${stamp} · ${okCount}/${total} apps connected)`), 'amber');
+            } catch (e) {
+                showLeoChatNotice(leoT('⚠️ 실시간 DB를 새로 읽지 못했습니다. 잠시 후 다시 시도해 주세요.', '⚠️ Could not reload the live databases. Please try again in a moment.'), 'rose');
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerText = leoT('🔄 실시간 새로고침', '🔄 Refresh Live DB'); }
+            }
+        }
+        window.refreshLeoDeptLiveFromUi = refreshLeoDeptLiveFromUi;
 
         function closeLeoChatModal() {
             stopLeoLiveEverything();
