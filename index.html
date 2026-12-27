@@ -808,14 +808,20 @@
                                     fixedTeams.push({ id: 't11', name: '숙제 미이행 학생관리', engName: 'Missing Homework Management', url: 'https://realtorgi.github.io/SEA/homework-missing/' });
                                     needsCloudUrlFix = true;
                                 }
-                                // 글로벌버디팀(dept7)에 '전화 영어 레벨 테스트' 자동 보정 — '버디 미션 현황' 바로 아래
-                                const buddyTeamIdx = fixedTeams.findIndex(t => t && (t.name === '버디 미션 현황' || t.id === 't16'));
+                                // 글로벌버디팀(dept7)에 '전화 영어 레벨 테스트' 및 'Zoom 화상 수업' 자동 보정
+                                const buddyTeamIdx = fixedTeams.findIndex(t => t && (t.name === '버디 미션 현황' || t.id === 't15'));
                                 const isBuddyDept = d.id === 'dept7' || d.name === '글로벌버디팀' || buddyTeamIdx !== -1;
-                                if (isBuddyDept && !fixedTeams.some(t => t && (t.name === '전화 영어 레벨 테스트' || t.engName === 'Phone English Level Test'))) {
-                                    const phoneEnglishTeam = { id: 't15', name: '전화 영어 레벨 테스트', engName: 'Phone English Level Test', url: 'https://realtorgi.github.io/SEA/phone-english/' };
-                                    const buddyIdx = fixedTeams.findIndex(t => t && t.name === '버디 미션 현황');
-                                    fixedTeams.splice(buddyIdx !== -1 ? buddyIdx + 1 : 0, 0, phoneEnglishTeam);
-                                    needsCloudUrlFix = true;
+                                if (isBuddyDept) {
+                                    if (!fixedTeams.some(t => t && (t.name === '전화 영어 레벨 테스트' || t.engName === 'Phone English Level Test'))) {
+                                        const phoneEnglishTeam = { id: 't17', name: '전화 영어 레벨 테스트', engName: 'Phone English Level Test', url: 'https://realtorgi.github.io/SEA/phone-english/' };
+                                        const buddyIdx = fixedTeams.findIndex(t => t && t.name === '버디 미션 현황');
+                                        fixedTeams.splice(buddyIdx !== -1 ? buddyIdx + 1 : 0, 0, phoneEnglishTeam);
+                                        needsCloudUrlFix = true;
+                                    }
+                                    if (!fixedTeams.some(t => t && (t.id === 't16' || /zoom/i.test(t.name || '') || /zoom/i.test(t.engName || '')))) {
+                                        fixedTeams.push({ id: 't16', name: 'Zoom 화상 수업', engName: 'Zoom Live Session', url: 'https://realtorgi.github.io/SEA/buddy/' });
+                                        needsCloudUrlFix = true;
+                                    }
                                 }
                                 const restoredApps = {
                                     dept4: { id: 't12', name: '오답노트 작성', engName: 'Wrong Answer Notes', url: 'https://realtorgi.github.io/wronganswernote' },
@@ -1099,7 +1105,7 @@
                 avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
                 teams: [
                     { id: 't15', name: '버디 미션 현황', engName: 'Buddy Mission Board', url: 'https://realtorgi.github.io/SEA/buddy/' },
-                    { id: 't15', name: '전화 영어 레벨 테스트', engName: 'Phone English Level Test', url: 'https://realtorgi.github.io/SEA/phone-english/' },
+                    { id: 't17', name: '전화 영어 레벨 테스트', engName: 'Phone English Level Test', url: 'https://realtorgi.github.io/SEA/phone-english/' },
                     { id: 't16', name: 'Zoom 화상 수업', engName: 'Zoom Live Session', url: 'https://realtorgi.github.io/SEA/buddy/' }
                 ]
             },
