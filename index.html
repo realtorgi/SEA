@@ -945,7 +945,7 @@
                         const origJson = JSON.stringify(fixedTeams);
                         const canonicalBuddy = [
                             { id: 't15', name: '버디 미션 현황', engName: 'Buddy Mission Board', url: 'https://realtorgi.github.io/buddy/' },
-                            { id: 't17', name: '전화 영어', engName: 'Phone English', url: 'https://realtorgi.github.io/SEA/phone-english/' }
+                            { id: 't17', name: '전화 영어', engName: 'Phone English', url: 'https://realtorgi.github.io/phoneenglish/' }
                         ];
                         const legacyBuddyIds = ['t15', 't16', 't17'];
                         const legacyBuddyNames = ['버디 미션 현황', '전화 영어 레벨 테스트', '전화 영어', 'Zoom 화상 수업', 'Buddy Mission Board', 'Phone English Level Test', 'Phone English', 'Zoom Live Session'];
@@ -996,8 +996,9 @@
         // - seattlegi 프로젝트(숙제·상담·버디)는 포털 DB로, 나머지 학원 프로젝트(sea-timetable ·
         //   sea-patten · seattle-english-prep · sea-payroll)는 공개 firebaseConfig 기반 보조 앱으로
         //   읽기 전용 연결합니다.
-        // - sea-portal-private-sync(학원입학대기·리뷰·오답노트·선생님)는 Google 로그인 전용이라
-        //   연결하지 않고 '미연결'로 정직하게 표시합니다.
+        // - sea-portal-private-sync(학원입학대기·리뷰·오답노트·선생님)는 원본을 Google 로그인 전용으로 잠근 채 두고,
+        //   각 앱이 저장/삭제할 때마다 seattlegi의 artifacts/sea-portal-default/public/data/mirror/<앱> 문서에 써 둔
+        //   읽기 전용 미러(사본)를 이 포털이 읽습니다. 미러가 아직 없으면 '아직 미러된 데이터 없음'으로 표시합니다.
         // =================================================================
         const LEO_LIVE_CACHE_MS = 5 * 60 * 1000;
         const LEO_LIVE_READ_TIMEOUT_MS = 12000;
@@ -1022,15 +1023,15 @@
             { key: 'timetable', deptId: 'dept1', name: '시간표 시스템', nameEn: 'Timetable System', project: 'sea-timetable', access: 'secondary' },
             { key: 'homework', deptId: 'dept2', name: '숙제 관리', nameEn: 'Homework Tracking', project: 'seattlegi', access: 'primary' },
             { key: 'homework-missing', deptId: 'dept2', name: '숙제 미이행 학생관리', nameEn: 'Missing Homework Management', project: 'seattlegi', access: 'primary' },
-            { key: 'review', deptId: 'dept3', name: '리뷰/AI 시험 분석', nameEn: 'Review & AI Exam Analysis', project: 'sea-portal-private-sync', access: 'blocked' },
+            { key: 'review', deptId: 'dept3', name: '리뷰/AI 시험 분석', nameEn: 'Review & AI Exam Analysis', project: 'seattlegi', access: 'mirror' },
             { key: 'pattern', deptId: 'dept3', name: '패턴/오답 분석', nameEn: 'Pattern & Error Analytics', project: 'sea-patten', access: 'secondary' },
             { key: 'testprep', deptId: 'dept4', name: '내신대비', nameEn: 'School Exam Prep', project: 'seattle-english-prep', access: 'secondary' },
-            { key: 'wronganswernote', deptId: 'dept4', name: '오답노트 작성', nameEn: 'Wrong Answer Notes', project: 'sea-portal-private-sync', access: 'blocked' },
+            { key: 'wronganswernote', deptId: 'dept4', name: '오답노트 작성', nameEn: 'Wrong Answer Notes', project: 'seattlegi', access: 'mirror' },
             { key: 'interview', deptId: 'dept6', name: '상담 일지 관리', nameEn: 'Consultation Records', project: 'seattlegi', access: 'primary' },
-            { key: 'waitinglist', deptId: 'dept6', name: '학원입학대기생관리', nameEn: 'Enrollment Waitlist', project: 'sea-portal-private-sync', access: 'blocked' },
+            { key: 'waitinglist', deptId: 'dept6', name: '학원입학대기생관리', nameEn: 'Enrollment Waitlist', project: 'seattlegi', access: 'mirror' },
             { key: 'buddy', deptId: 'dept7', name: '버디 미션 현황', nameEn: 'Buddy Mission Board', project: 'seattlegi', access: 'primary' },
             { key: 'payroll', deptId: 'dept5', name: '급여 관리', nameEn: 'Payroll & Settlement', project: 'sea-payroll', access: 'secondary' },
-            { key: 'teachers', deptId: 'dept5', name: '현 학원선생님들', nameEn: 'Current Teachers', project: 'sea-portal-private-sync', access: 'blocked' }
+            { key: 'teachers', deptId: 'dept5', name: '현 학원선생님들', nameEn: 'Current Teachers', project: 'seattlegi', access: 'mirror' }
         ];
 
         const LEO_LIVE_GRADE_ORDER = ['초5', '초6', '중1', '중2', '중3', '고1', '고2', '고3'];
@@ -1089,6 +1090,23 @@
 
         function leoLiveDocData(snap) {
             try { return snap && typeof snap.exists === 'function' && snap.exists() ? (snap.data() || {}) : null; } catch (e) { return null; }
+        }
+
+        function leoLiveMirrorItems(docData) {
+            if (!docData || typeof docData !== 'object') return null;
+            const items = Array.isArray(docData.items) ? docData.items : [];
+            const n = Number(docData.count);
+            return { items, count: Number.isFinite(n) ? n : items.length, updatedAt: docData.updatedAt || '' };
+        }
+        function leoLiveMirrorStamp(iso) {
+            if (!iso) return '';
+            const d = new Date(iso);
+            return isNaN(d.getTime()) ? '' : leoLiveKstStamp(d);
+        }
+        function leoLiveMirrorDateKey(iso) {
+            if (!iso) return '';
+            const d = new Date(iso);
+            return isNaN(d.getTime()) ? '' : leoLiveKstDateKey(d);
         }
 
         function leoLiveWithTimeout(promise, ms, label) {
@@ -1336,8 +1354,7 @@
         function leoLiveBuildDept3(primary, secondary, errors) {
             const lines = []; const linesEn = [];
             let hasData = false;
-            lines.push('리뷰/AI 시험 분석(review): 별도 프로젝트(sea-portal-private-sync) · Google 로그인 전용이라 이 포털에서 자동 읽기 불가 — 아직 연결되지 않았습니다.');
-            linesEn.push('Review & AI exam analysis (review): separate project (sea-portal-private-sync) · Google sign-in only, not readable from this portal yet — not connected.');
+            const sumKo = []; const sumEn = [];
             const list = Array.isArray(secondary.pattern) ? secondary.pattern : null;
             let count = 0; let gradeKo = ''; let gradeEn = '';
             if (list && list.length) {
@@ -1373,12 +1390,38 @@
                 lines.push(`패턴/오답 분석 DB: 읽지 못함 (${errors.pattern})`);
                 linesEn.push(`Pattern & error analytics DB: unavailable (${errors.pattern})`);
             }
-            const summary = hasData
-                ? `패턴/오답 분석 학생 ${count}명(${gradeKo}) 등록. 리뷰/AI 시험 분석은 별도 프로젝트(Google 로그인)로 미연결.`
-                : LEO_LIVE_EMPTY_KO;
-            const summaryEn = hasData
-                ? `Pattern & error analytics: ${count} students (${gradeEn}). Review & AI exam analysis is a separate project (Google sign-in), not connected.`
-                : LEO_LIVE_EMPTY_EN;
+            if (count > 0) { sumKo.push(`패턴/오답 분석 학생 ${count}명(${gradeKo})`); sumEn.push(`Pattern & error analytics: ${count} students (${gradeEn})`); }
+            const reviewMirror = leoLiveMirrorItems(leoLiveDocData(primary.mirror_review));
+            let reviewCount = 0;
+            if (reviewMirror) {
+                hasData = true;
+                reviewCount = reviewMirror.count;
+                const stamp = leoLiveMirrorStamp(reviewMirror.updatedAt);
+                lines.push(`리뷰/AI 시험 분석(review, seattlegi 미러): 분석 리포트 ${reviewCount}건${stamp ? ' · 갱신 ' + stamp : ''}`);
+                linesEn.push(`Review & AI exam analysis (review, seattlegi mirror): ${reviewCount} analysis reports${stamp ? ' · updated ' + stamp : ''}`);
+                reviewMirror.items.slice(0, 5).forEach(it => {
+                    if (!it) return;
+                    const name = it.studentName || '?';
+                    const exam = [it.examYear, it.studentGrade, it.examType, it.examDetail].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+                    const bits = [exam, it.score != null ? `가채점 ${it.score}점` : '', it.wrongCount != null ? `오답 ${it.wrongCount}문항` : '', leoLiveMirrorDateKey(it.createdAt)].filter(Boolean).join(' · ');
+                    lines.push(`  · ${name} — ${bits || '요약 없음'}${it.mainWeaknessSummary ? ' · 약점: ' + leoLiveTrunc(it.mainWeaknessSummary, 50) : ''}`);
+                    const bitsEn = [exam, it.score != null ? `score ${it.score}` : '', it.wrongCount != null ? `${it.wrongCount} wrong` : '', leoLiveMirrorDateKey(it.createdAt)].filter(Boolean).join(' · ');
+                    linesEn.push(`  · ${name} — ${bitsEn || 'no summary'}${it.mainWeaknessSummary ? ' · weakness: ' + leoLiveTrunc(it.mainWeaknessSummary, 50) : ''}`);
+                });
+                if (!reviewMirror.items.length) {
+                    lines.push('  · 아직 분석 리포트가 없습니다.');
+                    linesEn.push('  · No analysis reports yet.');
+                }
+                if (reviewCount > 0) { sumKo.push(`리뷰/AI 시험 분석 ${reviewCount}건`); sumEn.push(`Review & AI exam analysis: ${reviewCount} reports`); }
+            } else if (errors.mirror_review) {
+                lines.push(`리뷰/AI 시험 분석(review) 미러: 읽지 못함 (${errors.mirror_review})`);
+                linesEn.push(`Review & AI exam analysis (review) mirror: unavailable (${errors.mirror_review})`);
+            } else {
+                lines.push('리뷰/AI 시험 분석(review): 아직 미러된 데이터가 없습니다. (앱에서 분석을 저장하면 자동으로 반영됩니다.)');
+                linesEn.push('Review & AI exam analysis (review): no mirrored data yet. (It updates automatically when a report is saved in the app.)');
+            }
+            const summary = hasData && sumKo.length ? sumKo.join(' · ') + '.' : LEO_LIVE_EMPTY_KO;
+            const summaryEn = hasData && sumEn.length ? sumEn.join(' · ') + '.' : LEO_LIVE_EMPTY_EN;
             return { lines, linesEn, summary, summaryEn, hasData };
         }
 
@@ -1415,14 +1458,33 @@
                 lines.push('내신대비 DB(examPrep/mainData): 등록된 반 계획이 없습니다.');
                 linesEn.push('School exam prep DB (examPrep/mainData): no class plans registered yet.');
             }
-            lines.push('오답노트 작성(wronganswernote): 별도 프로젝트(sea-portal-private-sync) · Google 로그인 전용이라 이 포털에서 자동 읽기 불가 — 아직 연결되지 않았습니다.');
-            linesEn.push('Wrong answer notes (wronganswernote): separate project (sea-portal-private-sync) · Google sign-in only, not readable from this portal yet — not connected.');
-            const summary = hasData
-                ? `내신대비 ${totalEntries}개 반 계획 등록. 오답노트 작성은 별도 프로젝트(Google 로그인)로 미연결.`
-                : LEO_LIVE_EMPTY_KO;
-            const summaryEn = hasData
-                ? `School exam prep: ${totalEntries} class plans. Wrong answer notes is a separate project (Google sign-in), not connected.`
-                : LEO_LIVE_EMPTY_EN;
+            const sumKo4 = []; const sumEn4 = [];
+            if (totalEntries > 0) { sumKo4.push(`내신대비 ${totalEntries}개 반 계획`); sumEn4.push(`School exam prep: ${totalEntries} class plans`); }
+            const waMirror = leoLiveMirrorItems(leoLiveDocData(primary.mirror_wronganswernote));
+            let waCount = 0;
+            if (waMirror) {
+                hasData = true;
+                waCount = waMirror.count;
+                const stamp = leoLiveMirrorStamp(waMirror.updatedAt);
+                lines.push(`오답노트 작성(wronganswernote, seattlegi 미러): 제작 요청서 ${waCount}건${stamp ? ' · 갱신 ' + stamp : ''}`);
+                linesEn.push(`Wrong answer notes (wronganswernote, seattlegi mirror): ${waCount} requests${stamp ? ' · updated ' + stamp : ''}`);
+                waMirror.items.slice(0, 5).forEach(it => {
+                    if (!it) return;
+                    const when = leoLiveMirrorDateKey(it.createdAt);
+                    lines.push(`  · ${it.studentName || '?'} · ${it.exam || '-'}${when ? ' · ' + when : ''}`);
+                    linesEn.push(`  · ${it.studentName || '?'} · ${it.exam || '-'}${when ? ' · ' + when : ''}`);
+                });
+                if (!waMirror.items.length) { lines.push('  · 아직 제작 요청서가 없습니다.'); linesEn.push('  · No requests yet.'); }
+                if (waCount > 0) { sumKo4.push(`오답노트 요청서 ${waCount}건`); sumEn4.push(`Wrong answer note requests: ${waCount}`); }
+            } else if (errors.mirror_wronganswernote) {
+                lines.push(`오답노트 작성(wronganswernote) 미러: 읽지 못함 (${errors.mirror_wronganswernote})`);
+                linesEn.push(`Wrong answer notes (wronganswernote) mirror: unavailable (${errors.mirror_wronganswernote})`);
+            } else {
+                lines.push('오답노트 작성(wronganswernote): 아직 미러된 데이터가 없습니다. (앱에서 요청서를 저장하면 자동으로 반영됩니다.)');
+                linesEn.push('Wrong answer notes (wronganswernote): no mirrored data yet. (It updates automatically when a request is saved in the app.)');
+            }
+            const summary = hasData && sumKo4.length ? sumKo4.join(' · ') + '.' : LEO_LIVE_EMPTY_KO;
+            const summaryEn = hasData && sumEn4.length ? sumEn4.join(' · ') + '.' : LEO_LIVE_EMPTY_EN;
             return { lines, linesEn, summary, summaryEn, hasData };
         }
 
@@ -1430,8 +1492,7 @@
             const lines = []; const linesEn = [];
             let hasData = false;
             let summary = LEO_LIVE_EMPTY_KO; let summaryEn = LEO_LIVE_EMPTY_EN;
-            lines.push('현 학원선생님들(teachers): 별도 프로젝트(sea-portal-private-sync) · Google 로그인 전용이라 이 포털에서 자동 읽기 불가 — 아직 연결되지 않았습니다.');
-            linesEn.push('Current teachers (teachers): separate project (sea-portal-private-sync) · Google sign-in only, not readable from this portal yet — not connected.');
+            const sumKo5 = []; const sumEn5 = [];
             const inv = Array.isArray(secondary.payroll) ? secondary.payroll : null;
             const toAmount = v => Number(String(v != null ? v : 0).replace(/[^0-9.-]/g, '')) || 0;
             if (inv) {
@@ -1458,8 +1519,8 @@
                         linesEn.push(`  · ${month}: ${m.count} invoices · ${m.total.toLocaleString('ko-KR')} KRW · paid ${m.paid} — ${m.namesEn.join(' / ')}`);
                     });
                     const lm = monthMap.get(months[0]);
-                    summary = `급여 청구 ${inv.length}건(최근 ${months[0]} ${lm.count}건 ${lm.total.toLocaleString('ko-KR')}원). 선생님 명단은 별도 프로젝트(Google 로그인)로 미연결.`;
-                    summaryEn = `Payroll: ${inv.length} invoices (latest ${months[0]}: ${lm.count}, ${lm.total.toLocaleString('ko-KR')} KRW). Teacher roster is a separate project (Google sign-in), not connected.`;
+                    sumKo5.push(`급여 청구 ${inv.length}건(최근 ${months[0]} ${lm.count}건 ${lm.total.toLocaleString('ko-KR')}원)`);
+                    sumEn5.push(`Payroll: ${inv.length} invoices (latest ${months[0]}: ${lm.count}, ${lm.total.toLocaleString('ko-KR')} KRW)`);
                 } else {
                     lines.push('급여 관리 DB(sea-payroll, invoices): 등록된 청구서가 없습니다.');
                     linesEn.push('Payroll DB (sea-payroll, invoices): no invoices registered yet.');
@@ -1468,13 +1529,32 @@
                 lines.push(`급여 관리 DB: 읽지 못함 (${errors.payroll})`);
                 linesEn.push(`Payroll DB: unavailable (${errors.payroll})`);
             }
+            const tm = leoLiveMirrorItems(leoLiveDocData(primary.mirror_teachers));
+            let teacherCount = 0;
+            if (tm) {
+                hasData = true;
+                teacherCount = tm.count;
+                const stamp = leoLiveMirrorStamp(tm.updatedAt);
+                const koList = tm.items.map(t => `${(t && (t.name || t.id)) || '?'}${t && t.shortBadge ? '(' + t.shortBadge + ')' : ''}`).join(' · ');
+                const enList = tm.items.map(t => `${(t && (t.englishName || t.name || t.id)) || '?'}${t && t.shortBadge ? ' (' + t.shortBadge + ')' : ''}`).join(' · ');
+                lines.push(`현 학원선생님들(teachers, seattlegi 미러): 선생님 ${teacherCount}명${stamp ? ' · 갱신 ' + stamp : ''}${koList ? ' — ' + koList : ''}`);
+                linesEn.push(`Current teachers (teachers, seattlegi mirror): ${teacherCount} teachers${stamp ? ' · updated ' + stamp : ''}${enList ? ' — ' + enList : ''}`);
+                if (teacherCount > 0) { sumKo5.push(`현 학원선생님들 ${teacherCount}명`); sumEn5.push(`Current teachers: ${teacherCount}`); }
+            } else if (errors.mirror_teachers) {
+                lines.push(`현 학원선생님들(teachers) 미러: 읽지 못함 (${errors.mirror_teachers})`);
+                linesEn.push(`Current teachers (teachers) mirror: unavailable (${errors.mirror_teachers})`);
+            } else {
+                lines.push('현 학원선생님들(teachers): 아직 미러된 데이터가 없습니다. (앱을 열면 자동으로 반영됩니다.)');
+                linesEn.push('Current teachers (teachers): no mirrored data yet. (It updates automatically when the app is opened.)');
+            }
+            if (hasData && sumKo5.length) { summary = sumKo5.join(' · ') + '.'; summaryEn = sumEn5.join(' · ') + '.'; }
             return { lines, linesEn, summary, summaryEn, hasData };
         }
 
         function leoLiveBuildDept6(primary, secondary, errors) {
             const lines = []; const linesEn = [];
             let hasData = false;
-            let summary = LEO_LIVE_EMPTY_KO; let summaryEn = LEO_LIVE_EMPTY_EN;
+            const sumKo6 = []; const sumEn6 = [];
             const ivs = leoLiveDocsFromSnap(primary.interviews);
             if (ivs.length) {
                 hasData = true;
@@ -1489,8 +1569,8 @@
                     linesEn.push(`  · ${core} · ${r.done ? 'done' : 'scheduled'}${memo ? ' · memo: ' + memo : ''}`);
                 });
                 const latest = sorted[0].data || {};
-                summary = `상담 일지 ${ivs.length}건(최근 ${latest.date || '-'} ${latest.student || ''} ${latest.purpose || ''}). 입학 대기생 관리는 별도 프로젝트(Google 로그인)로 미연결.`;
-                summaryEn = `Consultation records: ${ivs.length} (latest ${latest.date || '-'} ${latest.student || ''}). Enrollment waitlist is a separate project (Google sign-in), not connected.`;
+                sumKo6.push(`상담 일지 ${ivs.length}건(최근 ${latest.date || '-'} ${latest.student || ''} ${latest.purpose || ''})`);
+                sumEn6.push(`Consultation records: ${ivs.length} (latest ${latest.date || '-'} ${latest.student || ''})`);
             } else if (errors.interviews) {
                 lines.push(`상담 일지 DB: 읽지 못함 (${errors.interviews})`);
                 linesEn.push(`Consultation records DB: unavailable (${errors.interviews})`);
@@ -1498,8 +1578,36 @@
                 lines.push('상담 일지 DB(seattlegi, interviews): 등록된 상담 일지가 없습니다.');
                 linesEn.push('Consultation records DB (seattlegi, interviews): no records yet.');
             }
-            lines.push('학원입학대기생관리(waitinglist): 별도 프로젝트(sea-portal-private-sync) · Google 로그인 전용이라 이 포털에서 자동 읽기 불가 — 아직 연결되지 않았습니다.');
-            linesEn.push('Enrollment waitlist (waitinglist): separate project (sea-portal-private-sync) · Google sign-in only, not readable from this portal yet — not connected.');
+            const wl = leoLiveMirrorItems(leoLiveDocData(primary.mirror_waitinglist));
+            let waitCount = 0;
+            if (wl) {
+                hasData = true;
+                waitCount = wl.count;
+                const byStatus = { '대기중': 0, '상담예약': 0, '입학확정': 0 };
+                wl.items.forEach(s => { const st = String((s && s.status) || ''); if (Object.prototype.hasOwnProperty.call(byStatus, st)) byStatus[st]++; });
+                const stamp = leoLiveMirrorStamp(wl.updatedAt);
+                lines.push(`학원입학대기생관리(waitinglist, seattlegi 미러): 대기생 ${waitCount}명 (대기중 ${byStatus['대기중']} · 상담예약 ${byStatus['상담예약']} · 입학확정 ${byStatus['입학확정']})${stamp ? ' · 갱신 ' + stamp : ''}`);
+                linesEn.push(`Enrollment waitlist (waitinglist, seattlegi mirror): ${waitCount} students (waiting ${byStatus['대기중']} · consult booked ${byStatus['상담예약']} · enrolled ${byStatus['입학확정']})${stamp ? ' · updated ' + stamp : ''}`);
+                wl.items.slice(0, 8).forEach(s => {
+                    if (!s) return;
+                    const core = `${s.name || '?'}${s.school ? ' (' + s.school + ')' : ''} · ${s.status || '-'} · 희망반 ${s.targetClass || '미정'}${s.date ? ' · ' + s.date : ''}`;
+                    lines.push(`  · ${core}`);
+                    linesEn.push(`  · ${core}`);
+                });
+                if (!wl.items.length) { lines.push('  · 등록된 대기생이 없습니다.'); linesEn.push('  · No waitlist students yet.'); }
+                if (waitCount > 0) {
+                    sumKo6.push(`학원입학대기생 ${waitCount}명(대기중 ${byStatus['대기중']}·상담예약 ${byStatus['상담예약']}·입학확정 ${byStatus['입학확정']})`);
+                    sumEn6.push(`Enrollment waitlist: ${waitCount} (waiting ${byStatus['대기중']} · consult booked ${byStatus['상담예약']} · enrolled ${byStatus['입학확정']})`);
+                }
+            } else if (errors.mirror_waitinglist) {
+                lines.push(`학원입학대기생관리(waitinglist) 미러: 읽지 못함 (${errors.mirror_waitinglist})`);
+                linesEn.push(`Enrollment waitlist (waitinglist) mirror: unavailable (${errors.mirror_waitinglist})`);
+            } else {
+                lines.push('학원입학대기생관리(waitinglist): 아직 미러된 데이터가 없습니다. (앱에서 저장하면 자동으로 반영됩니다.)');
+                linesEn.push('Enrollment waitlist (waitinglist): no mirrored data yet. (It updates automatically when a record is saved in the app.)');
+            }
+            const summary = hasData && sumKo6.length ? sumKo6.join(' · ') + '.' : LEO_LIVE_EMPTY_KO;
+            const summaryEn = hasData && sumEn6.length ? sumEn6.join(' · ') + '.' : LEO_LIVE_EMPTY_EN;
             return { lines, linesEn, summary, summaryEn, hasData };
         }
 
@@ -1552,6 +1660,11 @@
                 const keys = keyMap[app.key] || [];
                 const errKey = keys.find(k => errors[k]);
                 if (errKey) return { ...app, connected: false, error: errors[errKey] };
+                return { ...app, connected: true, error: null };
+            }
+            if (app.access === 'mirror') {
+                const errKey = 'mirror_' + app.key;
+                if (errors[errKey]) return { ...app, connected: false, error: errors[errKey] };
                 return { ...app, connected: true, error: null };
             }
             const key = app.key;
@@ -1632,7 +1745,11 @@
                 selfHomework: () => fsGetDocs(fsCol(db, 'selfHomework')),
                 homeworkNonCompliance: () => fsGetDocs(fsCol(db, 'homeworkNonCompliance')),
                 interviews: () => fsGetDocs(fsCol(db, 'artifacts', 'sea-interview-v1', 'public', 'data', 'interviews')),
-                buddy: () => fsGetDoc(fsDoc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'sea_portal', 'global_buddy_state'))
+                buddy: () => fsGetDoc(fsDoc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'sea_portal', 'global_buddy_state')),
+                mirror_review: () => fsGetDoc(fsDoc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'review')),
+                mirror_wronganswernote: () => fsGetDoc(fsDoc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'wronganswernote')),
+                mirror_waitinglist: () => fsGetDoc(fsDoc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'waitinglist')),
+                mirror_teachers: () => fsGetDoc(fsDoc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'teachers'))
             };
             const secondaryDefs = {
                 classschedule: () => leoLiveReadSecondaryDoc('sea-timetable', ['artifacts', 'seattle-english-progress-manager-v4', 'public', 'data', 'store_v4', 'main_data']),
@@ -1820,7 +1937,7 @@
                 avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
                 teams: [
                     { id: 't15', name: '버디 미션 현황', engName: 'Buddy Mission Board', url: 'https://realtorgi.github.io/buddy/' },
-                    { id: 't17', name: '전화 영어', engName: 'Phone English', url: 'https://realtorgi.github.io/SEA/phone-english/' }
+                    { id: 't17', name: '전화 영어', engName: 'Phone English', url: 'https://realtorgi.github.io/phoneenglish/' }
                 ]
             },
             {
