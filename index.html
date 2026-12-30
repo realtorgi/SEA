@@ -5528,16 +5528,24 @@
             }
         }
 
+        function seaWithTimeout(promise, ms = 3500) {
+            return Promise.race([
+                promise,
+                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
+            ]);
+        }
+
         async function refreshSeaPipelineState(showErr = false) {
             let vData = readLocalMirrorJson(SEA_MIRROR_VARIANT_KEY);
             let pData = readLocalMirrorJson(SEA_MIRROR_PARENT_KEY);
 
-            // modified 앱이 같은 브라우저에 저장한 최신 세트도 폴백으로 확인
-            if (!vData) {
-                const localLatest = readLocalMirrorJson('SEA_LATEST_VARIANT_SET');
-                if (localLatest && Array.isArray(localLatest.questions)) {
+            // modified 앱이 같은 브라우저에 저장한 최신 세트를 우선 확인 (새 jobId가 생기면 잠금 상태로 즉시 전환)
+            const localLatest = readLocalMirrorJson('SEA_LATEST_VARIANT_SET');
+            if (localLatest && Array.isArray(localLatest.questions) && localLatest.questions.length > 0) {
+                const latestJobId = localLatest.jobId || 'LOCAL';
+                if (!vData || (vData.latestJobId !== latestJobId && vData.jobId !== latestJobId)) {
                     vData = {
-                        latestJobId: localLatest.jobId || 'LOCAL',
+                        latestJobId,
                         school: localLatest.schoolName || '',
                         term: localLatest.term || '',
                         questionCount: localLatest.questions.length,
@@ -5548,20 +5556,29 @@
                 }
             }
 
-            // 중앙 미러 DB(Firestore)에서 실시간 조회
+            // 네트워크 대기 전에 로컬 상태로 즉시 먼저 화면 표시 ("확인 중" 멈춤 방지)
+            seaPipelineState.variantJob = vData || null;
+            seaPipelineState.parentReport = pData || null;
+            seaPipelineState.lastCheckedAt = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+            renderSeaPipelineUi();
+
+            // 중앙 미러 DB(Firestore)에서 실시간 조회 (최대 3.5초 타임아웃)
             if (db && firestoreMod && typeof firestoreMod.getDoc === 'function' && typeof firestoreMod.doc === 'function') {
                 try {
                     const vRef = firestoreMod.doc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'variant_jobs');
-                    const vSnap = await firestoreMod.getDoc(vRef);
+                    const vSnap = await seaWithTimeout(firestoreMod.getDoc(vRef), 3500);
                     if (vSnap.exists()) {
-                        vData = vSnap.data();
-                        writeLocalMirrorJson(SEA_MIRROR_VARIANT_KEY, vData);
+                        const remoteV = vSnap.data();
+                        if (!vData || (remoteV.updatedAt || 0) >= (vData.updatedAt || 0)) {
+                            vData = remoteV;
+                            writeLocalMirrorJson(SEA_MIRROR_VARIANT_KEY, vData);
+                        }
                     }
                 } catch (e) { if (showErr) console.warn('variant_jobs read warning:', e); }
 
                 try {
                     const pRef = firestoreMod.doc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'parent_reports');
-                    const pSnap = await firestoreMod.getDoc(pRef);
+                    const pSnap = await seaWithTimeout(firestoreMod.getDoc(pRef), 3500);
                     if (pSnap.exists()) {
                         pData = pSnap.data();
                         writeLocalMirrorJson(SEA_MIRROR_PARENT_KEY, pData);
@@ -5569,10 +5586,13 @@
                 } catch (e) { if (showErr) console.warn('parent_reports read warning:', e); }
             }
 
-            // 알렉스 리포트가 아직 비어 있으면 기존 pattern 보조 DB에서 자동 집계
+            // 알렉스 리포트가 아직 비어 있으면 기존 pattern 보조 DB에서 자동 집계 (최대 3.5초 타임아웃)
             if (!pData && typeof leoLiveReadSecondaryCol === 'function') {
                 try {
-                    const students = await leoLiveReadSecondaryCol('sea-patten', ['artifacts', 'seattle-english-pattern-v1', 'public', 'data', 'students']);
+                    const students = await seaWithTimeout(
+                        leoLiveReadSecondaryCol('sea-patten', ['artifacts', 'seattle-english-pattern-v1', 'public', 'data', 'students']),
+                        3500
+                    );
                     const stats = computeAlexStatsFromStudents(students);
                     if (stats) {
                         pData = {
