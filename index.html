@@ -98,7 +98,7 @@
     </style>
 </head>
 <body class="bg-slate-100 dark:bg-[#0B111E] text-slate-800 dark:text-slate-200 flex flex-col h-screen overflow-hidden transition-colors duration-200">
-    <!-- 전체 화면 진입 잠금 게이트 -->
+    <!-- 전체 화면 진입 잠금 게이트 (비밀번호: 1234) -->
     <div id="portal-lock-screen" class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/95 backdrop-blur-md">
         <div id="portal-lock-card" class="w-full max-w-sm bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-700/80 rounded-3xl p-7 shadow-2xl text-center space-y-5">
             <div class="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-lg tracking-tighter mx-auto shadow-lg shadow-indigo-600/30">
@@ -252,7 +252,7 @@
                 <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">🔐 원장님 보안 인증</h3>
                 <button onclick="closeAuthModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-xl">&times;</button>
             </div>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">학생 노출 보호를 위해 원장님 비밀번호를 입력해주세요.</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">학생 노출 보호를 위해 원장님 비밀번호를 입력해주세요. (기본값: 1234)</p>
             <input type="password" id="auth-password-input" placeholder="비밀번호 입력" class="w-full bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 p-3 rounded-xl text-sm text-center font-bold tracking-widest mb-3" onkeydown="if(event.key==='Enter') verifyAuthPassword()">
             <div class="flex space-x-2">
                 <button onclick="closeAuthModal()" class="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-semibold">취소</button>
@@ -945,7 +945,7 @@
                         const origJson = JSON.stringify(fixedTeams);
                         const canonicalBuddy = [
                             { id: 't15', name: '버디 미션 현황', engName: 'Buddy Mission Board', url: 'https://realtorgi.github.io/buddy/' },
-                            { id: 't17', name: '전화 영어', engName: 'Phone English', url: 'https://realtorgi.github.io/phoneenglish/' }
+                            { id: 't17', name: '전화 영어', engName: 'Phone English', url: 'https://realtorgi.github.io/SEA/phone-english/' }
                         ];
                         const legacyBuddyIds = ['t15', 't16', 't17'];
                         const legacyBuddyNames = ['버디 미션 현황', '전화 영어 레벨 테스트', '전화 영어', 'Zoom 화상 수업', 'Buddy Mission Board', 'Phone English Level Test', 'Phone English', 'Zoom Live Session'];
@@ -996,9 +996,8 @@
         // - seattlegi 프로젝트(숙제·상담·버디)는 포털 DB로, 나머지 학원 프로젝트(sea-timetable ·
         //   sea-patten · seattle-english-prep · sea-payroll)는 공개 firebaseConfig 기반 보조 앱으로
         //   읽기 전용 연결합니다.
-        // - sea-portal-private-sync(학원입학대기·리뷰·오답노트·선생님)는 원본을 Google 로그인 전용으로 잠근 채 두고,
-        //   각 앱이 저장/삭제할 때마다 seattlegi의 artifacts/sea-portal-default/public/data/mirror/<앱> 문서에 써 둔
-        //   읽기 전용 미러(사본)를 이 포털이 읽습니다. 미러가 아직 없으면 '아직 미러된 데이터 없음'으로 표시합니다.
+        // - sea-portal-private-sync(학원입학대기·리뷰·오답노트·선생님)는 Google 로그인 전용이라
+        //   연결하지 않고 '미연결'로 정직하게 표시합니다.
         // =================================================================
         const LEO_LIVE_CACHE_MS = 5 * 60 * 1000;
         const LEO_LIVE_READ_TIMEOUT_MS = 12000;
@@ -1023,15 +1022,15 @@
             { key: 'timetable', deptId: 'dept1', name: '시간표 시스템', nameEn: 'Timetable System', project: 'sea-timetable', access: 'secondary' },
             { key: 'homework', deptId: 'dept2', name: '숙제 관리', nameEn: 'Homework Tracking', project: 'seattlegi', access: 'primary' },
             { key: 'homework-missing', deptId: 'dept2', name: '숙제 미이행 학생관리', nameEn: 'Missing Homework Management', project: 'seattlegi', access: 'primary' },
-            { key: 'review', deptId: 'dept3', name: '리뷰/AI 시험 분석', nameEn: 'Review & AI Exam Analysis', project: 'seattlegi', access: 'mirror' },
+            { key: 'review', deptId: 'dept3', name: '리뷰/AI 시험 분석', nameEn: 'Review & AI Exam Analysis', project: 'sea-portal-private-sync', access: 'blocked' },
             { key: 'pattern', deptId: 'dept3', name: '패턴/오답 분석', nameEn: 'Pattern & Error Analytics', project: 'sea-patten', access: 'secondary' },
             { key: 'testprep', deptId: 'dept4', name: '내신대비', nameEn: 'School Exam Prep', project: 'seattle-english-prep', access: 'secondary' },
-            { key: 'wronganswernote', deptId: 'dept4', name: '오답노트 작성', nameEn: 'Wrong Answer Notes', project: 'seattlegi', access: 'mirror' },
+            { key: 'wronganswernote', deptId: 'dept4', name: '오답노트 작성', nameEn: 'Wrong Answer Notes', project: 'sea-portal-private-sync', access: 'blocked' },
             { key: 'interview', deptId: 'dept6', name: '상담 일지 관리', nameEn: 'Consultation Records', project: 'seattlegi', access: 'primary' },
-            { key: 'waitinglist', deptId: 'dept6', name: '학원입학대기생관리', nameEn: 'Enrollment Waitlist', project: 'seattlegi', access: 'mirror' },
+            { key: 'waitinglist', deptId: 'dept6', name: '학원입학대기생관리', nameEn: 'Enrollment Waitlist', project: 'sea-portal-private-sync', access: 'blocked' },
             { key: 'buddy', deptId: 'dept7', name: '버디 미션 현황', nameEn: 'Buddy Mission Board', project: 'seattlegi', access: 'primary' },
             { key: 'payroll', deptId: 'dept5', name: '급여 관리', nameEn: 'Payroll & Settlement', project: 'sea-payroll', access: 'secondary' },
-            { key: 'teachers', deptId: 'dept5', name: '현 학원선생님들', nameEn: 'Current Teachers', project: 'seattlegi', access: 'mirror' }
+            { key: 'teachers', deptId: 'dept5', name: '현 학원선생님들', nameEn: 'Current Teachers', project: 'sea-portal-private-sync', access: 'blocked' }
         ];
 
         const LEO_LIVE_GRADE_ORDER = ['초5', '초6', '중1', '중2', '중3', '고1', '고2', '고3'];
@@ -1090,23 +1089,6 @@
 
         function leoLiveDocData(snap) {
             try { return snap && typeof snap.exists === 'function' && snap.exists() ? (snap.data() || {}) : null; } catch (e) { return null; }
-        }
-
-        function leoLiveMirrorItems(docData) {
-            if (!docData || typeof docData !== 'object') return null;
-            const items = Array.isArray(docData.items) ? docData.items : [];
-            const n = Number(docData.count);
-            return { items, count: Number.isFinite(n) ? n : items.length, updatedAt: docData.updatedAt || '' };
-        }
-        function leoLiveMirrorStamp(iso) {
-            if (!iso) return '';
-            const d = new Date(iso);
-            return isNaN(d.getTime()) ? '' : leoLiveKstStamp(d);
-        }
-        function leoLiveMirrorDateKey(iso) {
-            if (!iso) return '';
-            const d = new Date(iso);
-            return isNaN(d.getTime()) ? '' : leoLiveKstDateKey(d);
         }
 
         function leoLiveWithTimeout(promise, ms, label) {
@@ -1354,7 +1336,8 @@
         function leoLiveBuildDept3(primary, secondary, errors) {
             const lines = []; const linesEn = [];
             let hasData = false;
-            const sumKo = []; const sumEn = [];
+            lines.push('리뷰/AI 시험 분석(review): 별도 프로젝트(sea-portal-private-sync) · Google 로그인 전용이라 이 포털에서 자동 읽기 불가 — 아직 연결되지 않았습니다.');
+            linesEn.push('Review & AI exam analysis (review): separate project (sea-portal-private-sync) · Google sign-in only, not readable from this portal yet — not connected.');
             const list = Array.isArray(secondary.pattern) ? secondary.pattern : null;
             let count = 0; let gradeKo = ''; let gradeEn = '';
             if (list && list.length) {
@@ -1390,38 +1373,12 @@
                 lines.push(`패턴/오답 분석 DB: 읽지 못함 (${errors.pattern})`);
                 linesEn.push(`Pattern & error analytics DB: unavailable (${errors.pattern})`);
             }
-            if (count > 0) { sumKo.push(`패턴/오답 분석 학생 ${count}명(${gradeKo})`); sumEn.push(`Pattern & error analytics: ${count} students (${gradeEn})`); }
-            const reviewMirror = leoLiveMirrorItems(leoLiveDocData(primary.mirror_review));
-            let reviewCount = 0;
-            if (reviewMirror) {
-                hasData = true;
-                reviewCount = reviewMirror.count;
-                const stamp = leoLiveMirrorStamp(reviewMirror.updatedAt);
-                lines.push(`리뷰/AI 시험 분석(review, seattlegi 미러): 분석 리포트 ${reviewCount}건${stamp ? ' · 갱신 ' + stamp : ''}`);
-                linesEn.push(`Review & AI exam analysis (review, seattlegi mirror): ${reviewCount} analysis reports${stamp ? ' · updated ' + stamp : ''}`);
-                reviewMirror.items.slice(0, 5).forEach(it => {
-                    if (!it) return;
-                    const name = it.studentName || '?';
-                    const exam = [it.examYear, it.studentGrade, it.examType, it.examDetail].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
-                    const bits = [exam, it.score != null ? `가채점 ${it.score}점` : '', it.wrongCount != null ? `오답 ${it.wrongCount}문항` : '', leoLiveMirrorDateKey(it.createdAt)].filter(Boolean).join(' · ');
-                    lines.push(`  · ${name} — ${bits || '요약 없음'}${it.mainWeaknessSummary ? ' · 약점: ' + leoLiveTrunc(it.mainWeaknessSummary, 50) : ''}`);
-                    const bitsEn = [exam, it.score != null ? `score ${it.score}` : '', it.wrongCount != null ? `${it.wrongCount} wrong` : '', leoLiveMirrorDateKey(it.createdAt)].filter(Boolean).join(' · ');
-                    linesEn.push(`  · ${name} — ${bitsEn || 'no summary'}${it.mainWeaknessSummary ? ' · weakness: ' + leoLiveTrunc(it.mainWeaknessSummary, 50) : ''}`);
-                });
-                if (!reviewMirror.items.length) {
-                    lines.push('  · 아직 분석 리포트가 없습니다.');
-                    linesEn.push('  · No analysis reports yet.');
-                }
-                if (reviewCount > 0) { sumKo.push(`리뷰/AI 시험 분석 ${reviewCount}건`); sumEn.push(`Review & AI exam analysis: ${reviewCount} reports`); }
-            } else if (errors.mirror_review) {
-                lines.push(`리뷰/AI 시험 분석(review) 미러: 읽지 못함 (${errors.mirror_review})`);
-                linesEn.push(`Review & AI exam analysis (review) mirror: unavailable (${errors.mirror_review})`);
-            } else {
-                lines.push('리뷰/AI 시험 분석(review): 아직 미러된 데이터가 없습니다. (앱에서 분석을 저장하면 자동으로 반영됩니다.)');
-                linesEn.push('Review & AI exam analysis (review): no mirrored data yet. (It updates automatically when a report is saved in the app.)');
-            }
-            const summary = hasData && sumKo.length ? sumKo.join(' · ') + '.' : LEO_LIVE_EMPTY_KO;
-            const summaryEn = hasData && sumEn.length ? sumEn.join(' · ') + '.' : LEO_LIVE_EMPTY_EN;
+            const summary = hasData
+                ? `패턴/오답 분석 학생 ${count}명(${gradeKo}) 등록. 리뷰/AI 시험 분석은 별도 프로젝트(Google 로그인)로 미연결.`
+                : LEO_LIVE_EMPTY_KO;
+            const summaryEn = hasData
+                ? `Pattern & error analytics: ${count} students (${gradeEn}). Review & AI exam analysis is a separate project (Google sign-in), not connected.`
+                : LEO_LIVE_EMPTY_EN;
             return { lines, linesEn, summary, summaryEn, hasData };
         }
 
@@ -1458,33 +1415,14 @@
                 lines.push('내신대비 DB(examPrep/mainData): 등록된 반 계획이 없습니다.');
                 linesEn.push('School exam prep DB (examPrep/mainData): no class plans registered yet.');
             }
-            const sumKo4 = []; const sumEn4 = [];
-            if (totalEntries > 0) { sumKo4.push(`내신대비 ${totalEntries}개 반 계획`); sumEn4.push(`School exam prep: ${totalEntries} class plans`); }
-            const waMirror = leoLiveMirrorItems(leoLiveDocData(primary.mirror_wronganswernote));
-            let waCount = 0;
-            if (waMirror) {
-                hasData = true;
-                waCount = waMirror.count;
-                const stamp = leoLiveMirrorStamp(waMirror.updatedAt);
-                lines.push(`오답노트 작성(wronganswernote, seattlegi 미러): 제작 요청서 ${waCount}건${stamp ? ' · 갱신 ' + stamp : ''}`);
-                linesEn.push(`Wrong answer notes (wronganswernote, seattlegi mirror): ${waCount} requests${stamp ? ' · updated ' + stamp : ''}`);
-                waMirror.items.slice(0, 5).forEach(it => {
-                    if (!it) return;
-                    const when = leoLiveMirrorDateKey(it.createdAt);
-                    lines.push(`  · ${it.studentName || '?'} · ${it.exam || '-'}${when ? ' · ' + when : ''}`);
-                    linesEn.push(`  · ${it.studentName || '?'} · ${it.exam || '-'}${when ? ' · ' + when : ''}`);
-                });
-                if (!waMirror.items.length) { lines.push('  · 아직 제작 요청서가 없습니다.'); linesEn.push('  · No requests yet.'); }
-                if (waCount > 0) { sumKo4.push(`오답노트 요청서 ${waCount}건`); sumEn4.push(`Wrong answer note requests: ${waCount}`); }
-            } else if (errors.mirror_wronganswernote) {
-                lines.push(`오답노트 작성(wronganswernote) 미러: 읽지 못함 (${errors.mirror_wronganswernote})`);
-                linesEn.push(`Wrong answer notes (wronganswernote) mirror: unavailable (${errors.mirror_wronganswernote})`);
-            } else {
-                lines.push('오답노트 작성(wronganswernote): 아직 미러된 데이터가 없습니다. (앱에서 요청서를 저장하면 자동으로 반영됩니다.)');
-                linesEn.push('Wrong answer notes (wronganswernote): no mirrored data yet. (It updates automatically when a request is saved in the app.)');
-            }
-            const summary = hasData && sumKo4.length ? sumKo4.join(' · ') + '.' : LEO_LIVE_EMPTY_KO;
-            const summaryEn = hasData && sumEn4.length ? sumEn4.join(' · ') + '.' : LEO_LIVE_EMPTY_EN;
+            lines.push('오답노트 작성(wronganswernote): 별도 프로젝트(sea-portal-private-sync) · Google 로그인 전용이라 이 포털에서 자동 읽기 불가 — 아직 연결되지 않았습니다.');
+            linesEn.push('Wrong answer notes (wronganswernote): separate project (sea-portal-private-sync) · Google sign-in only, not readable from this portal yet — not connected.');
+            const summary = hasData
+                ? `내신대비 ${totalEntries}개 반 계획 등록. 오답노트 작성은 별도 프로젝트(Google 로그인)로 미연결.`
+                : LEO_LIVE_EMPTY_KO;
+            const summaryEn = hasData
+                ? `School exam prep: ${totalEntries} class plans. Wrong answer notes is a separate project (Google sign-in), not connected.`
+                : LEO_LIVE_EMPTY_EN;
             return { lines, linesEn, summary, summaryEn, hasData };
         }
 
@@ -1492,7 +1430,8 @@
             const lines = []; const linesEn = [];
             let hasData = false;
             let summary = LEO_LIVE_EMPTY_KO; let summaryEn = LEO_LIVE_EMPTY_EN;
-            const sumKo5 = []; const sumEn5 = [];
+            lines.push('현 학원선생님들(teachers): 별도 프로젝트(sea-portal-private-sync) · Google 로그인 전용이라 이 포털에서 자동 읽기 불가 — 아직 연결되지 않았습니다.');
+            linesEn.push('Current teachers (teachers): separate project (sea-portal-private-sync) · Google sign-in only, not readable from this portal yet — not connected.');
             const inv = Array.isArray(secondary.payroll) ? secondary.payroll : null;
             const toAmount = v => Number(String(v != null ? v : 0).replace(/[^0-9.-]/g, '')) || 0;
             if (inv) {
@@ -1519,8 +1458,8 @@
                         linesEn.push(`  · ${month}: ${m.count} invoices · ${m.total.toLocaleString('ko-KR')} KRW · paid ${m.paid} — ${m.namesEn.join(' / ')}`);
                     });
                     const lm = monthMap.get(months[0]);
-                    sumKo5.push(`급여 청구 ${inv.length}건(최근 ${months[0]} ${lm.count}건 ${lm.total.toLocaleString('ko-KR')}원)`);
-                    sumEn5.push(`Payroll: ${inv.length} invoices (latest ${months[0]}: ${lm.count}, ${lm.total.toLocaleString('ko-KR')} KRW)`);
+                    summary = `급여 청구 ${inv.length}건(최근 ${months[0]} ${lm.count}건 ${lm.total.toLocaleString('ko-KR')}원). 선생님 명단은 별도 프로젝트(Google 로그인)로 미연결.`;
+                    summaryEn = `Payroll: ${inv.length} invoices (latest ${months[0]}: ${lm.count}, ${lm.total.toLocaleString('ko-KR')} KRW). Teacher roster is a separate project (Google sign-in), not connected.`;
                 } else {
                     lines.push('급여 관리 DB(sea-payroll, invoices): 등록된 청구서가 없습니다.');
                     linesEn.push('Payroll DB (sea-payroll, invoices): no invoices registered yet.');
@@ -1529,32 +1468,13 @@
                 lines.push(`급여 관리 DB: 읽지 못함 (${errors.payroll})`);
                 linesEn.push(`Payroll DB: unavailable (${errors.payroll})`);
             }
-            const tm = leoLiveMirrorItems(leoLiveDocData(primary.mirror_teachers));
-            let teacherCount = 0;
-            if (tm) {
-                hasData = true;
-                teacherCount = tm.count;
-                const stamp = leoLiveMirrorStamp(tm.updatedAt);
-                const koList = tm.items.map(t => `${(t && (t.name || t.id)) || '?'}${t && t.shortBadge ? '(' + t.shortBadge + ')' : ''}`).join(' · ');
-                const enList = tm.items.map(t => `${(t && (t.englishName || t.name || t.id)) || '?'}${t && t.shortBadge ? ' (' + t.shortBadge + ')' : ''}`).join(' · ');
-                lines.push(`현 학원선생님들(teachers, seattlegi 미러): 선생님 ${teacherCount}명${stamp ? ' · 갱신 ' + stamp : ''}${koList ? ' — ' + koList : ''}`);
-                linesEn.push(`Current teachers (teachers, seattlegi mirror): ${teacherCount} teachers${stamp ? ' · updated ' + stamp : ''}${enList ? ' — ' + enList : ''}`);
-                if (teacherCount > 0) { sumKo5.push(`현 학원선생님들 ${teacherCount}명`); sumEn5.push(`Current teachers: ${teacherCount}`); }
-            } else if (errors.mirror_teachers) {
-                lines.push(`현 학원선생님들(teachers) 미러: 읽지 못함 (${errors.mirror_teachers})`);
-                linesEn.push(`Current teachers (teachers) mirror: unavailable (${errors.mirror_teachers})`);
-            } else {
-                lines.push('현 학원선생님들(teachers): 아직 미러된 데이터가 없습니다. (앱을 열면 자동으로 반영됩니다.)');
-                linesEn.push('Current teachers (teachers): no mirrored data yet. (It updates automatically when the app is opened.)');
-            }
-            if (hasData && sumKo5.length) { summary = sumKo5.join(' · ') + '.'; summaryEn = sumEn5.join(' · ') + '.'; }
             return { lines, linesEn, summary, summaryEn, hasData };
         }
 
         function leoLiveBuildDept6(primary, secondary, errors) {
             const lines = []; const linesEn = [];
             let hasData = false;
-            const sumKo6 = []; const sumEn6 = [];
+            let summary = LEO_LIVE_EMPTY_KO; let summaryEn = LEO_LIVE_EMPTY_EN;
             const ivs = leoLiveDocsFromSnap(primary.interviews);
             if (ivs.length) {
                 hasData = true;
@@ -1569,8 +1489,8 @@
                     linesEn.push(`  · ${core} · ${r.done ? 'done' : 'scheduled'}${memo ? ' · memo: ' + memo : ''}`);
                 });
                 const latest = sorted[0].data || {};
-                sumKo6.push(`상담 일지 ${ivs.length}건(최근 ${latest.date || '-'} ${latest.student || ''} ${latest.purpose || ''})`);
-                sumEn6.push(`Consultation records: ${ivs.length} (latest ${latest.date || '-'} ${latest.student || ''})`);
+                summary = `상담 일지 ${ivs.length}건(최근 ${latest.date || '-'} ${latest.student || ''} ${latest.purpose || ''}). 입학 대기생 관리는 별도 프로젝트(Google 로그인)로 미연결.`;
+                summaryEn = `Consultation records: ${ivs.length} (latest ${latest.date || '-'} ${latest.student || ''}). Enrollment waitlist is a separate project (Google sign-in), not connected.`;
             } else if (errors.interviews) {
                 lines.push(`상담 일지 DB: 읽지 못함 (${errors.interviews})`);
                 linesEn.push(`Consultation records DB: unavailable (${errors.interviews})`);
@@ -1578,36 +1498,8 @@
                 lines.push('상담 일지 DB(seattlegi, interviews): 등록된 상담 일지가 없습니다.');
                 linesEn.push('Consultation records DB (seattlegi, interviews): no records yet.');
             }
-            const wl = leoLiveMirrorItems(leoLiveDocData(primary.mirror_waitinglist));
-            let waitCount = 0;
-            if (wl) {
-                hasData = true;
-                waitCount = wl.count;
-                const byStatus = { '대기중': 0, '상담예약': 0, '입학확정': 0 };
-                wl.items.forEach(s => { const st = String((s && s.status) || ''); if (Object.prototype.hasOwnProperty.call(byStatus, st)) byStatus[st]++; });
-                const stamp = leoLiveMirrorStamp(wl.updatedAt);
-                lines.push(`학원입학대기생관리(waitinglist, seattlegi 미러): 대기생 ${waitCount}명 (대기중 ${byStatus['대기중']} · 상담예약 ${byStatus['상담예약']} · 입학확정 ${byStatus['입학확정']})${stamp ? ' · 갱신 ' + stamp : ''}`);
-                linesEn.push(`Enrollment waitlist (waitinglist, seattlegi mirror): ${waitCount} students (waiting ${byStatus['대기중']} · consult booked ${byStatus['상담예약']} · enrolled ${byStatus['입학확정']})${stamp ? ' · updated ' + stamp : ''}`);
-                wl.items.slice(0, 8).forEach(s => {
-                    if (!s) return;
-                    const core = `${s.name || '?'}${s.school ? ' (' + s.school + ')' : ''} · ${s.status || '-'} · 희망반 ${s.targetClass || '미정'}${s.date ? ' · ' + s.date : ''}`;
-                    lines.push(`  · ${core}`);
-                    linesEn.push(`  · ${core}`);
-                });
-                if (!wl.items.length) { lines.push('  · 등록된 대기생이 없습니다.'); linesEn.push('  · No waitlist students yet.'); }
-                if (waitCount > 0) {
-                    sumKo6.push(`학원입학대기생 ${waitCount}명(대기중 ${byStatus['대기중']}·상담예약 ${byStatus['상담예약']}·입학확정 ${byStatus['입학확정']})`);
-                    sumEn6.push(`Enrollment waitlist: ${waitCount} (waiting ${byStatus['대기중']} · consult booked ${byStatus['상담예약']} · enrolled ${byStatus['입학확정']})`);
-                }
-            } else if (errors.mirror_waitinglist) {
-                lines.push(`학원입학대기생관리(waitinglist) 미러: 읽지 못함 (${errors.mirror_waitinglist})`);
-                linesEn.push(`Enrollment waitlist (waitinglist) mirror: unavailable (${errors.mirror_waitinglist})`);
-            } else {
-                lines.push('학원입학대기생관리(waitinglist): 아직 미러된 데이터가 없습니다. (앱에서 저장하면 자동으로 반영됩니다.)');
-                linesEn.push('Enrollment waitlist (waitinglist): no mirrored data yet. (It updates automatically when a record is saved in the app.)');
-            }
-            const summary = hasData && sumKo6.length ? sumKo6.join(' · ') + '.' : LEO_LIVE_EMPTY_KO;
-            const summaryEn = hasData && sumEn6.length ? sumEn6.join(' · ') + '.' : LEO_LIVE_EMPTY_EN;
+            lines.push('학원입학대기생관리(waitinglist): 별도 프로젝트(sea-portal-private-sync) · Google 로그인 전용이라 이 포털에서 자동 읽기 불가 — 아직 연결되지 않았습니다.');
+            linesEn.push('Enrollment waitlist (waitinglist): separate project (sea-portal-private-sync) · Google sign-in only, not readable from this portal yet — not connected.');
             return { lines, linesEn, summary, summaryEn, hasData };
         }
 
@@ -1660,11 +1552,6 @@
                 const keys = keyMap[app.key] || [];
                 const errKey = keys.find(k => errors[k]);
                 if (errKey) return { ...app, connected: false, error: errors[errKey] };
-                return { ...app, connected: true, error: null };
-            }
-            if (app.access === 'mirror') {
-                const errKey = 'mirror_' + app.key;
-                if (errors[errKey]) return { ...app, connected: false, error: errors[errKey] };
                 return { ...app, connected: true, error: null };
             }
             const key = app.key;
@@ -1745,11 +1632,7 @@
                 selfHomework: () => fsGetDocs(fsCol(db, 'selfHomework')),
                 homeworkNonCompliance: () => fsGetDocs(fsCol(db, 'homeworkNonCompliance')),
                 interviews: () => fsGetDocs(fsCol(db, 'artifacts', 'sea-interview-v1', 'public', 'data', 'interviews')),
-                buddy: () => fsGetDoc(fsDoc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'sea_portal', 'global_buddy_state')),
-                mirror_review: () => fsGetDoc(fsDoc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'review')),
-                mirror_wronganswernote: () => fsGetDoc(fsDoc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'wronganswernote')),
-                mirror_waitinglist: () => fsGetDoc(fsDoc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'waitinglist')),
-                mirror_teachers: () => fsGetDoc(fsDoc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'teachers'))
+                buddy: () => fsGetDoc(fsDoc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'sea_portal', 'global_buddy_state'))
             };
             const secondaryDefs = {
                 classschedule: () => leoLiveReadSecondaryDoc('sea-timetable', ['artifacts', 'seattle-english-progress-manager-v4', 'public', 'data', 'store_v4', 'main_data']),
@@ -1823,11 +1706,8 @@
         });
 
         const DEFAULT_CEO_FILE = CEO_GITHUB_PHOTO_URL;
-        const PORTAL_ACCESS_PIN = "1206";
+        const PORTAL_ACCESS_PIN = "1234";
         let isPortalUnlocked = false;
-        // 메모리 전용: 포털 잠금이 풀릴 때 입력한 비밀번호. localStorage·쿠키·URL·코드 어디에도 저장하지 않습니다.
-        // (Cloudflare Worker 보안 프록시로 보낼 X-Portal-Pass 헤더 값으로만 쓰이고, 새로고침하면 사라집니다.)
-        let leoSessionPortalPass = '';
         let currentReportViewMode = 'pending';
 
         function unlockPortalScreen() {
@@ -1839,7 +1719,6 @@
             if (input.value.trim() === PORTAL_ACCESS_PIN) {
                 isPortalUnlocked = true;
                 window.__seaPortalUnlocked = true;
-                leoSessionPortalPass = input.value.trim();
                 const lockScreen = document.getElementById('portal-lock-screen');
                 if (lockScreen) lockScreen.classList.add('hidden');
                 if (errEl) errEl.classList.add('hidden');
@@ -1912,7 +1791,7 @@
                 avatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&q=80&w=200',
                 teams: [
                     { id: 't7', name: '내신대비', engName: 'School Exam Prep', url: 'https://realtorgi.github.io/testprep' },
-                    { id: 't10', name: '내신 변형 문제', engName: 'Modified Exam Questions', url: '' },
+                    { id: 't10', name: '내신 변형 문제', engName: 'Modified Exam Questions', url: 'https://realtorgi.github.io/modified' },
                     { id: 't12', name: '오답노트 작성', engName: 'Wrong Answer Notes', url: 'https://realtorgi.github.io/wronganswernote' }
                 ]
             },
@@ -1941,7 +1820,7 @@
                 avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
                 teams: [
                     { id: 't15', name: '버디 미션 현황', engName: 'Buddy Mission Board', url: 'https://realtorgi.github.io/buddy/' },
-                    { id: 't17', name: '전화 영어', engName: 'Phone English', url: 'https://realtorgi.github.io/phoneenglish/' }
+                    { id: 't17', name: '전화 영어', engName: 'Phone English', url: 'https://realtorgi.github.io/SEA/phone-english/' }
                 ]
             },
             {
@@ -2083,7 +1962,7 @@
             '강제 다크 반전: OFF': 'Force dark invert: OFF',
             '강제 다크 반전: ON': 'Force dark invert: ON',
             '🔐 원장님 보안 인증': '🔐 Director Security Check',
-            '학생 노출 보호를 위해 원장님 비밀번호를 입력해주세요.': 'Enter the director password to protect student information.',
+            '학생 노출 보호를 위해 원장님 비밀번호를 입력해주세요. (기본값: 1234)': 'Enter the director password to protect student information. (Default: 1234)',
             '취소': 'Cancel',
             '인증하기': 'Verify',
             '전담 비서 레오 (여성) · 시크릿 브리핑 노트': 'Executive Secretary Leo (Female) · Secret Briefing Notes',
@@ -2218,10 +2097,7 @@
             '⏹ 정지했습니다. 계속하시려면 🎙️ 말하기를 누르거나 연속 대화를 다시 켜 주세요.': '⏹ Stopped. To continue, press 🎙️ Talk or turn on Continuous again.',
             '🔒 포털 잠금이 풀린 뒤에 레오 대화를 시작할 수 있습니다. 먼저 포털 비밀번호를 입력해 주세요.': '🔒 You can start Leo Chat after unlocking the portal. Please enter the portal password first.',
             '지남 원장님, 전담 비서 레오입니다. 오늘 포털 요약을 준비하고 있습니다.': "Director Gi Nam, this is Leo, your executive secretary. Preparing today's portal summary.",
-            '지남 원장님, 전담 비서 레오입니다. 🎙️ 말하기를 누르고 편하게 말씀해 주세요. 학원 수업과 부서 보고 확인부터 영어 번역, 수업 아이디어, 일상 질문까지 무엇이든 바로 도와드리고, 원하시면 보고함 등록이나 비서 노트 기록도 대신 해 드립니다.': 'Director Gi Nam, this is Leo, your executive secretary. 🎙️ Press Talk and speak freely. Whether it is today\'s classes and department reports, English translation, lesson ideas, or any everyday question, I answer right away, and I can also register reports or save secretary notes for you.',
-            '서버 프록시 연결': 'Server proxy connected',
-            '서버 프록시 연결 성공': 'Server proxy connection OK',
-            '연결 성공': 'Connection OK',
+            '지남 원장님, 전담 비서 레오입니다. 🎙️ 말하기를 누르고 편하게 말씀해 주세요. 오늘 수업과 부서 보고를 확인해서 바로 답해 드리고, 원하시면 보고함 등록이나 비서 노트 기록도 대신 해 드립니다.': 'Director Gi Nam, this is Leo, your executive secretary. 🎙️ Press Talk and speak freely. I check today\'s classes and department reports and answer right away, and I can also register reports or save secretary notes for you.',
             '말씀하실 내용을 입력해 주세요.': 'Please enter what you would like to say.',
             '죄송합니다, 지금은 답변을 정리하지 못했습니다. 다시 한 번 말씀해 주세요.': 'Sorry, I could not prepare an answer right now. Please tell me again.',
             '⚠️ 레오가 답하는 중 문제가 생겼습니다. 잠시 후 다시 말씀해 주세요.': '⚠️ Something went wrong while Leo was answering. Please speak again in a moment.',
@@ -2675,7 +2551,7 @@
         function requestSecretaryAuth() { authPurpose = 'SECRETARY'; openAuthModal(); }
         function requestReportAuth() { authPurpose = 'REPORT_ALL'; pendingDeptId = 'ALL'; openAuthModal(); }
         function requestDeptReportAuth(deptId) { authPurpose = 'REPORT_DEPT'; pendingDeptId = deptId; openAuthModal(); }
-        function getStoredCeoPassword() { return '1206'; }
+        function getStoredCeoPassword() { return '1234'; }
 
         function openAuthModal() {
             const input = document.getElementById('auth-password-input');
@@ -3221,11 +3097,6 @@
                     ? '🔑 No API key yet — first save one in [Leo Chat → API Settings]'
                     : '🔑 API 키가 아직 없습니다 — 먼저 [레오 대화 → API 설정]에서 키를 한 번 저장해 주세요';
             }
-            if (code === 'LEO_NO_PORTAL_PASS') {
-                return en
-                    ? '🔒 Please unlock the portal first. Refresh the portal and enter the portal password again.'
-                    : '🔒 포털 잠금을 먼저 풀어 주세요. 포털을 새로고침하고 비밀번호를 다시 입력해 주세요.';
-            }
             if (code === 'LEO_TIMEOUT') {
                 return en
                     ? '⌛ The executive meeting took longer than 25 seconds. Please speak again in a moment.'
@@ -3237,11 +3108,6 @@
                     : '📡 Gemini API에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.';
             }
             if (status === 401) {
-                if (err && err.workerMode) {
-                    return en
-                        ? '🔒 Server authentication failed (401). Please refresh the portal and enter the portal password again.'
-                        : '🔒 서버 인증에 실패했습니다(401). 포털을 새로고침하고 포털 비밀번호를 다시 입력해 주세요.';
-                }
                 return en
                     ? '🔑 Gemini API key authentication failed (401). Please check the key in [Leo Chat → API Settings].'
                     : '🔑 Gemini API 키 인증에 실패했습니다(401). [레오 대화 → API 설정]에서 키를 다시 확인해 주세요.';
@@ -3495,7 +3361,7 @@
             let settings = { geminiApiKey: '', proxyUrl: '', model: LEO_AI_DEFAULT_MODEL };
             try { if (typeof loadLeoAiSettings === 'function') settings = loadLeoAiSettings(); } catch (e) {}
 
-            if ((typeof leoAiModeOf === 'function' ? leoAiModeOf(settings) : (settings.geminiApiKey || settings.proxyUrl ? 'direct' : 'none')) === 'none') {
+            if (!settings.geminiApiKey && !settings.proxyUrl) {
                 meetingLiveBusy = false;
                 meetingLiveStatusText = '';
                 dialogueEntries.push({
@@ -4259,17 +4125,12 @@
         const LEO_AI_TIMEOUT_MS = 20000;
         const LEO_SECRETARY_AVATAR = 'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?auto=format&fit=crop&q=80&w=200';
         const LEO_ALLOWED_ACTION_TYPES = ['add_report', 'add_secretary_note'];
-        // ☁️ Cloudflare Worker 보안 프록시 주소 (sea-work/leo-worker/worker.js 배포 후 실제 주소를 여기에 붙여넣기)
-        // - 비어 있으면: 지금처럼 이 브라우저에 저장한 Gemini API 키(또는 시험지용 프록시)로 직접 연결합니다.
-        // - 주소를 넣으면: 포털 잠금을 풀 때 입력한 비밀번호(leoSessionPortalPass, 메모리 전용)만으로
-        //   모든 기기에서 레오·임원회의가 동작합니다. (브라우저에 Gemini API 키 저장 불필요 · 키 하드코딩 없음)
-        const LEO_WORKER_URL = 'https://sea-leo-proxy.realtorgi.workers.dev';
 
         function leoT(ko, en) {
             return (typeof isEnglishUi === 'function' ? isEnglishUi() : currentLang === 'en') ? en : ko;
         }
-        const LEO_GREETING_KO = '지남 원장님, 전담 비서 레오입니다. 🎙️ 말하기를 누르고 편하게 말씀해 주세요. 학원 수업과 부서 보고 확인부터 영어 번역, 수업 아이디어, 일상 질문까지 무엇이든 바로 도와드리고, 원하시면 보고함 등록이나 비서 노트 기록도 대신 해 드립니다.';
-        const LEO_GREETING_EN = 'Director Gi Nam, this is Leo, your executive secretary. 🎙️ Press Talk and speak freely. Whether it is today\'s classes and department reports, English translation, lesson ideas, or any everyday question, I answer right away, and I can also register reports or save secretary notes for you.';
+        const LEO_GREETING_KO = '지남 원장님, 전담 비서 레오입니다. 🎙️ 말하기를 누르고 편하게 말씀해 주세요. 오늘 수업과 부서 보고를 확인해서 바로 답해 드리고, 원하시면 보고함 등록이나 비서 노트 기록도 대신 해 드립니다.';
+        const LEO_GREETING_EN = 'Director Gi Nam, this is Leo, your executive secretary. 🎙️ Press Talk and speak freely. I check today\'s classes and department reports and answer right away, and I can also register reports or save secretary notes for you.';
 
         let leoLiveMessages = [];
         let leoLiveHistory = [];
@@ -4361,18 +4222,6 @@
             }
         }
 
-        // Cloudflare Worker 보안 프록시 URL 결정 (설정 객체에 workerUrl 이 있으면 그 값 우선, 없으면 상수 LEO_WORKER_URL)
-        function leoWorkerUrlOf(settings) {
-            const fromSettings = (settings && typeof settings.workerUrl === 'string') ? settings.workerUrl.trim() : '';
-            if (fromSettings) return fromSettings;
-            return (typeof LEO_WORKER_URL === 'string') ? LEO_WORKER_URL.trim() : '';
-        }
-
-        // 포털 잠금 해제 때 메모리에만 담아 둔 비밀번호 (저장 안 함)
-        function leoSessionPortalPassValue() {
-            try { return (typeof leoSessionPortalPass === 'string') ? leoSessionPortalPass.trim() : ''; } catch (e) { return ''; }
-        }
-
         function loadLeoAiSettings() {
             const own = leoReadJsonLocal(LEO_AI_SETTINGS_KEY) || {};
             const shared = leoReadJsonLocal(LEO_SHARED_AI_KEY);
@@ -4387,17 +4236,12 @@
             const ownModel = String(own.model || '').trim();
             const modelFromShared = (sharedModel && (proxyUrl || sharedModel !== LEO_AI_HELIUM_MODEL)) ? sharedModel : '';
             const model = ownModel || modelFromShared || LEO_AI_DEFAULT_MODEL;
-            const workerUrl = (typeof LEO_WORKER_URL === 'string') ? LEO_WORKER_URL.trim() : '';
-            // 로컬 API 키(또는 시험지 프록시)가 있으면 그걸 먼저 쓰고, 아무것도 없을 때만 Worker 프록시를 쓴다.
-            const usingWorker = Boolean(workerUrl && !geminiApiKey && !proxyUrl);
             return {
                 geminiApiKey,
                 model,
                 proxyUrl,
                 adminToken,
-                workerUrl,
-                usingWorker,
-                source: hasOwn ? 'own' : (fromShared ? 'shared' : (usingWorker ? 'worker' : 'none'))
+                source: hasOwn ? 'own' : (fromShared ? 'shared' : 'none')
             };
         }
 
@@ -4405,16 +4249,14 @@
             const stateEl = document.getElementById('leo-chat-settings-state');
             if (!stateEl) return;
             const s = loadLeoAiSettings();
-            if (leoAiModeOf(s) === 'none') {
+            if (!s.geminiApiKey && !s.proxyUrl) {
                 stateEl.className = 'ml-1 font-normal text-amber-500';
                 stateEl.innerText = leoT('미설정 · 눌러서 키 입력', 'Not set · tap to enter key');
                 return;
             }
             const via = s.source === 'shared'
                 ? leoT('공용 설정에서 자동 연결', 'Auto-connected from shared settings')
-                : (s.source === 'worker'
-                    ? leoT('서버 프록시 연결', 'Server proxy connected')
-                    : (s.proxyUrl ? leoT('프록시 연결', 'Proxy connected') : leoT('저장됨', 'Saved')));
+                : (s.proxyUrl ? leoT('프록시 연결', 'Proxy connected') : leoT('저장됨', 'Saved'));
             stateEl.className = 'ml-1 font-normal text-emerald-500';
             stateEl.innerText = `✅ ${via} · ${s.model}`;
         }
@@ -4491,8 +4333,7 @@
         function leoAiModeOf(settings) {
             if (!settings) return 'none';
             if (settings.proxyUrl) return 'proxy';
-            if (settings.geminiApiKey) return 'direct'; // 이 브라우저에 저장한 수동 API 키(직접 연결)가 우선
-            if (leoWorkerUrlOf(settings)) return 'worker'; // Cloudflare Worker 보안 프록시 (포털 비밀번호만 사용)
+            if (settings.geminiApiKey) return 'direct';
             return 'none';
         }
 
@@ -4510,26 +4351,13 @@
             }
             const model = settings.model || LEO_AI_DEFAULT_MODEL;
             const limitMs = timeoutMs || LEO_AI_TIMEOUT_MS;
-            if (mode === 'worker' && !leoSessionPortalPassValue()) {
-                const err = new Error('NO_PORTAL_PASS');
-                err.code = 'LEO_NO_PORTAL_PASS';
-                err.workerMode = true;
-                err.userMessage = leoT('🔒 포털 잠금을 먼저 풀어 주세요. 포털을 새로고침하고 비밀번호를 다시 입력해 주세요.', '🔒 Please unlock the portal first. Refresh the portal and enter the portal password again.');
-                throw err;
-            }
             let url;
             if (mode === 'proxy') url = settings.proxyUrl;
-            else if (mode === 'worker') url = leoWorkerUrlOf(settings);
             else url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.geminiApiKey)}`;
             const buildFetchOpts = (signal) => {
                 if (mode === 'proxy') {
                     const headers = { 'Content-Type': 'application/json' };
                     if (settings.adminToken) headers['X-Admin-Token'] = settings.adminToken;
-                    return { method: 'POST', headers, body: JSON.stringify({ model, payload }), signal };
-                }
-                if (mode === 'worker') {
-                    // 포털 잠금 비밀번호를 메모리에서만 헤더로 전달 (API 키는 브라우저에 없음)
-                    const headers = { 'Content-Type': 'application/json', 'X-Portal-Pass': leoSessionPortalPassValue() };
                     return { method: 'POST', headers, body: JSON.stringify({ model, payload }), signal };
                 }
                 return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal };
@@ -4549,12 +4377,9 @@
                     const aborted = fetchErr && (fetchErr.name === 'AbortError' || /abort/i.test(String(fetchErr.message || '')));
                     const err = new Error(aborted ? 'timeout' : 'network');
                     err.code = aborted ? 'LEO_TIMEOUT' : 'LEO_NETWORK';
-                    err.workerMode = mode === 'worker';
                     err.userMessage = aborted
                         ? leoT(`⌛ Gemini 응답이 ${Math.round(limitMs / 1000)}초 안에 오지 않았습니다. 잠시 후 다시 말씀해 주세요.`, `⌛ Gemini did not respond within ${Math.round(limitMs / 1000)} seconds. Please speak again in a moment.`)
-                        : (mode === 'worker'
-                            ? leoT('📡 서버 프록시에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.', '📡 Could not connect to the server proxy. Please check your internet connection.')
-                            : leoT('📡 Gemini API에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.', '📡 Could not connect to the Gemini API. Please check your internet connection.'));
+                        : leoT('📡 Gemini API에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.', '📡 Could not connect to the Gemini API. Please check your internet connection.');
                     throw err;
                 }
                 clearTimeout(timer);
@@ -4571,15 +4396,12 @@
             try { data = rawBody ? JSON.parse(rawBody) : null; } catch (e) { data = null; }
             if (!response.ok) {
                 const status = response.status;
-                const errObj = data && data.error;
-                const detail = String((errObj && (errObj.message || (typeof errObj === 'string' ? errObj : ''))) || '').slice(0, 160);
+                const detail = String((data && data.error && data.error.message) || '').slice(0, 160);
                 const err = new Error('HTTP ' + status);
                 err.status = status;
                 err.attempts = attemptCount;
-                err.workerMode = mode === 'worker';
                 err.code = 'LEO_HTTP_' + status;
-                if (status === 401 && mode === 'worker') err.userMessage = leoT('🔒 서버 인증에 실패했습니다(401). 포털을 새로고침하고 포털 비밀번호를 다시 입력해 주세요.', '🔒 Server authentication failed (401). Please refresh the portal and enter the portal password again.');
-                else if (status === 401) err.userMessage = leoT('🔑 Gemini API 키 인증에 실패했습니다(401). 설정에서 키를 다시 확인해 주세요.', '🔑 Gemini API key authentication failed (401). Please check the key in Settings.');
+                if (status === 401) err.userMessage = leoT('🔑 Gemini API 키 인증에 실패했습니다(401). 설정에서 키를 다시 확인해 주세요.', '🔑 Gemini API key authentication failed (401). Please check the key in Settings.');
                 else if (status === 403) err.userMessage = leoT('🔑 Gemini API 키 권한이 없습니다(403). 키 권한을 확인해 주세요.', '🔑 The Gemini API key has no permission (403). Please check the key permissions.');
                 else if (status === 404) err.userMessage = leoT(`🤖 모델명 "${model}"을(를) 찾을 수 없습니다(404). 설정에서 lite(빠름) 버튼으로 다시 선택해 주세요.`, `🤖 Model "${model}" was not found (404). Please select lite (fast) again in Settings.`);
                 else if (status === 429) err.userMessage = leoT('⏳ Gemini 무료 호출 한도를 넘었습니다(429 · 자동 재시도 2회 후에도 실패). 1분 정도 뒤에 다시 말씀해 주세요.', '⏳ Gemini free-tier rate limit reached (429 · still failing after 2 automatic retries). Please speak again in about a minute.');
@@ -4597,8 +4419,7 @@
             if (data.error) {
                 const err = new Error('gemini error');
                 err.code = 'LEO_ERROR';
-                const errMsg = (typeof data.error === 'string') ? data.error : String(data.error.message || '');
-                err.userMessage = leoT('⚠️ Gemini 오류: ', '⚠️ Gemini error: ') + errMsg.slice(0, 160);
+                err.userMessage = leoT('⚠️ Gemini 오류: ', '⚠️ Gemini error: ') + String(data.error.message || '').slice(0, 160);
                 throw err;
             }
             return data;
@@ -4640,9 +4461,7 @@
             const modelEl = document.getElementById('leo-chat-model');
             const geminiApiKey = keyEl ? keyEl.value.trim() : '';
             const model = (modelEl ? modelEl.value.trim() : '') || LEO_AI_DEFAULT_MODEL;
-            const workerUrl = (typeof LEO_WORKER_URL === 'string') ? LEO_WORKER_URL.trim() : '';
-            const useWorker = !geminiApiKey && Boolean(workerUrl);
-            if (!geminiApiKey && !useWorker) {
+            if (!geminiApiKey) {
                 if (resEl) {
                     resEl.className = 'text-[11px] font-bold text-amber-500';
                     resEl.innerText = leoT('🔑 Gemini API 키를 먼저 입력해 주세요', '🔑 Please enter your Gemini API key first');
@@ -4650,19 +4469,14 @@
                 setLeoAiSettingsPanel(true);
                 return;
             }
-            if (geminiApiKey) {
-                try { localStorage.setItem(LEO_AI_SETTINGS_KEY, JSON.stringify({ geminiApiKey, model })); } catch (e) {}
-                applyLeoAiSettingsToUi();
-            }
+            try { localStorage.setItem(LEO_AI_SETTINGS_KEY, JSON.stringify({ geminiApiKey, model })); } catch (e) {}
+            applyLeoAiSettingsToUi();
             if (resEl) {
                 resEl.className = 'text-[11px] font-bold text-slate-400';
                 resEl.innerText = leoT('⏳ 연결 테스트 중...', '⏳ Testing connection...');
             }
             try {
-                const testSettings = useWorker
-                    ? { geminiApiKey: '', model, proxyUrl: '', adminToken: '', workerUrl }
-                    : { geminiApiKey, model, proxyUrl: '', adminToken: '' };
-                const data = await leoGeminiRequest(testSettings, {
+                const data = await leoGeminiRequest({ geminiApiKey, model, proxyUrl: '', adminToken: '' }, {
                     contents: [{ role: 'user', parts: [{ text: 'This is a connection test. Reply with only one line of JSON in the form {"reply":"OK","action":null}.' }] }],
                     generationConfig: { temperature: 0, responseMimeType: 'application/json' }
                 }, LEO_AI_TIMEOUT_MS);
@@ -4670,7 +4484,7 @@
                 if (!text) throw new Error('empty');
                 if (resEl) {
                     resEl.className = 'text-[11px] font-bold text-emerald-500';
-                    resEl.innerText = `✅ ${useWorker ? leoT('서버 프록시 연결 성공', 'Server proxy connection OK') : leoT('연결 성공', 'Connection OK')} · ${model}`;
+                    resEl.innerText = `✅ ${leoT('연결 성공', 'Connection OK')} · ${model}`;
                 }
             } catch (err) {
                 if (resEl) {
@@ -4843,17 +4657,15 @@
         function buildLeoSystemPrompt() {
             if (isEnglishUi()) {
                 return [
-                    'You are "Leo", the dedicated executive secretary and general assistant of Seattle English Academy (SEA). You have turn-based voice conversations with Director Gi Nam (CEO).',
+                    'You are "Leo", the dedicated executive secretary of Seattle English Academy (SEA). You have turn-based voice conversations with Director Gi Nam (CEO).',
                     'ALWAYS reply in 100% natural, spoken ENGLISH. Do not use Korean or Hangul at all. Keep reply to 2–3 sentences (under 15 seconds to read aloud). No emoji, markdown, or bullet symbols.',
-                    'You handle two kinds of requests and must tell them apart.',
-                    '1) ACADEMY DATA (today\'s classes, weekly timetable, students and classes, homework, scores, exam analysis, department reports, secretary notes, payroll, consultations, waitlist, buddy and phone English): answer ONLY from values actually written in [CURRENT PORTAL STATE] below. Never invent student names, numbers, scores, or schedules. If an item is not there, do not guess — answer honestly that "there is no record on that page yet." For department data, cite ONLY the "■ Department live database status" section and the "■ Full weekly timetable (Mon–Sun)" section below.',
-                    '2) GENERAL QUESTIONS AND EVERYDAY CONVERSATION (English translation, writing and phrasing help, lesson and teaching ideas, study advice, brainstorming, current affairs, general knowledge, small talk, greetings): answer naturally, warmly and concisely from your own knowledge and judgment. Do not refuse or deflect to the portal. Do not present general knowledge as if it were an academy record.',
-                    'When the Director asks for English examples, translations or lesson material, give ready-to-use wording and lead with the key point so it is easy to hear.',
-                    'Create an action only when the Director clearly instructs you to register something in Reports or to record a secretary note. For questions, small talk, general conversation, or lookups, set action to null.',
+                    'Base every answer only on facts in [CURRENT PORTAL STATE] below. If something is not there, do not guess — say it needs to be checked.',
+                    'For real data, cite ONLY values in the "■ Department live database status" section and the "■ Full weekly timetable (Mon–Sun)" section below. Never invent numbers, schedules, or student names. If an item is not recorded there, answer honestly that "there is no record on that page yet."',
+                    'Create an action only when the Director clearly instructs it. For questions, small talk, or lookups, set action to null.',
                     'Only two actions are allowed:',
                     '1) {"type":"add_report","deptId":"actual dept1~dept7 id","reportType":"Director Instruction","content":"instruction to register in reports"}',
                     '2) {"type":"add_secretary_note","content":"note to save in secretary notes"}',
-                    'Never create risky actions such as deletion, payment, settings changes, contacting students or parents, or external sending; say direct confirmation is needed.',
+                    'Never create risky actions such as deletion, payment, settings changes, or external sending; say direct confirmation is needed.',
                     'Respond with exactly one JSON object: {"reply":"...","action":null or the action object above}',
                     '',
                     '[CURRENT PORTAL STATE]',
@@ -4861,17 +4673,15 @@
                 ].join('\n');
             }
             return [
-                '너는 Seattle English Academy(SEA)의 전담 비서이자 원장님의 일반 비서 "레오"다. 지남 원장님(CEO)과 음성으로 주고받는 턴제 대화를 한다.',
+                '너는 Seattle English Academy(SEA)의 전담 비서 "레오"다. 지남 원장님(CEO)과 음성으로 주고받는 턴제 대화를 한다.',
                 '항상 한국어 구어체 존댓말로, reply는 2~3문장(읽어서 15초 이내)으로 짧고 자연스럽게 말한다. 이모지, 마크다운, 목록 기호는 넣지 않는다.',
-                '너는 두 종류의 요청을 구분해서 답한다.',
-                '1) 학원 데이터 질문(오늘 수업, 주간 시간표, 학생·반, 숙제, 성적, 시험 분석, 부서 보고, 비서 노트, 급여, 상담, 입학 대기, 버디·전화 영어 등): 아래 [현재 포털 상태]에 실제로 적혀 있는 값만 근거로 답한다. 없는 학생 이름·수치·점수·일정은 절대 지어내지 말고, 기록이 없으면 "해당 페이지에 아직 기록이 없습니다"라고 솔직히 답한다. 부서별 실제 DB 값은 [현재 포털 상태]의 "■ 부서별 실시간 데이터베이스 현황"과 "■ 주간 전체 시간표(월~일)" 안에 있는 값만 인용한다.',
-                '2) 일반 질문과 일상 대화(영어 번역·영작·표현 교정, 수업 아이디어·교재 활용법, 학습·진로 조언, 브레인스토밍, 시사·상식·일반 지식, 안부·잡담): 포털 데이터에 매이지 말고 네 지식과 판단으로 충실하고 따뜻하게 답한다. 거절하거나 포털 얘기로 돌리지 않는다. 일반 지식을 학원 기록인 것처럼 말하지 않는다.',
-                '원장님이 영어 예문·번역·수업 자료를 요청하면 바로 쓸 수 있는 완성된 표현으로 답하고, 음성으로 듣기 쉽게 핵심부터 말한다.',
-                'action은 원장님이 보고함 등록이나 비서 노트 기록을 분명하게 지시했을 때만 만든다. 질문, 잡담, 일반 대화, 조회에는 action을 null로 둔다.',
+                '아래 [현재 포털 상태]에 있는 사실만 근거로 답하고, 없는 내용은 추측하지 말고 확인이 필요하다고 말한다.',
+                '부서별 실제 DB 값은 [현재 포털 상태]의 "■ 부서별 실시간 데이터베이스 현황"과 "■ 주간 전체 시간표(월~일)" 안에 있는 값만 인용한다. 없는 수치·일정·학생 이름은 절대 지어내지 말고, 기록이 없으면 "해당 페이지에 아직 기록이 없습니다"라고 솔직히 답한다.',
+                'action은 원장님이 분명하게 지시했을 때만 만든다. 질문, 잡담, 조회에는 action을 null로 둔다.',
                 '허용된 action은 딱 두 가지다.',
                 '1) {"type":"add_report","deptId":"dept1~dept7 중 실제 id","reportType":"원장 지시","content":"보고함에 등록할 지시 내용"}',
                 '2) {"type":"add_secretary_note","content":"비서 노트에 기록할 메모 내용"}',
-                '삭제, 결제, 설정 변경, 학생·학부모 연락, 외부 전송 같은 위험 작업은 절대 action으로 만들지 말고 직접 확인이 필요하다고 답한다.',
+                '삭제, 결제, 설정 변경, 외부 전송 같은 위험 작업은 절대 action으로 만들지 말고 직접 확인이 필요하다고 답한다.',
                 '응답은 반드시 JSON 객체 하나만 출력한다: {"reply":"...","action":null 또는 위 action 객체}',
                 '',
                 '[현재 포털 상태]',
@@ -5158,7 +4968,7 @@
             modal.classList.remove('hidden');
             applyLeoAiSettingsToUi();
             const settings = loadLeoAiSettings();
-            const hasConn = leoAiModeOf(settings) !== 'none';
+            const hasConn = Boolean(settings.geminiApiKey || settings.proxyUrl);
             setLeoAiSettingsPanel(!hasConn);
             updateLeoContinuousUi();
             updateLeoVoiceUi();
@@ -5477,7 +5287,7 @@
 
         async function requestLeoReply(text) {
             const settings = loadLeoAiSettings();
-            if (leoAiModeOf(settings) === 'none') {
+            if (!settings.geminiApiKey && !settings.proxyUrl) {
                 setLeoAiSettingsPanel(true);
                 showLeoChatNotice(leoT('🔑 위에서 Gemini API 키를 한 번만 저장해 주세요', '🔑 Save your Gemini API key once above'), 'amber', true);
                 return;
