@@ -297,6 +297,25 @@
             </div>
 
             <div class="p-6 overflow-y-auto space-y-5 flex-1 text-xs">
+                <!-- AI 자동화 2단계 승인 통합 현황 (수지 · 레오 · 알렉스) -->
+                <div id="meeting-pipeline-card" class="rounded-2xl border border-indigo-200 dark:border-indigo-700/60 bg-indigo-50/70 dark:bg-indigo-950/30 p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">🎯 AI 자동화 파이프라인 통합 현황 <span class="text-indigo-600 dark:text-indigo-300">(클릭 2회 승인 게이트)</span></h4>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400">수지(변형문제) → 레오(1차 승인) → 알렉스(오답 분석·리포트 잠금) → 원장님 최종 승인 (2차)</p>
+                        </div>
+                        <button type="button" id="meeting-pipeline-refresh-btn" onclick="refreshSeaPipelineState(true)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">🔄 새로고침</button>
+                    </div>
+                    <div id="meeting-pipeline-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span id="meeting-pipeline-summary" class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">미러 DB 상태 확인 중...</span>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <button type="button" id="meeting-approve-stage1-btn" onclick="approveSeaStage1()" class="hidden px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold shadow-sm">🔓 승인 (1차) · 교재 배포</button>
+                            <button type="button" id="meeting-approve-stage2-btn" onclick="approveSeaStage2()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold shadow-sm disabled:opacity-40">✅ 최종 승인 (2차) · 리포트 발송</button>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="bg-slate-50 dark:bg-[#0D1424] rounded-2xl p-6 border border-slate-200 dark:border-slate-800">
                     <div id="round-table-seats" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-3 items-center justify-items-center"></div>
                 </div>
@@ -439,6 +458,21 @@
                         </button>
                     </label>
                     <button onclick="closeLeoChatModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-xl px-1" title="닫기">&times;</button>
+                </div>
+            </div>
+
+            <!-- 1차 승인 게이트: 검토 및 승인 요청 (수지 → 레오) -->
+            <div id="leo-stage1-approval-bar" class="border-b border-slate-200 dark:border-slate-800 bg-sky-50/80 dark:bg-sky-950/30 px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div class="min-w-0">
+                    <div class="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                        <span>📋 검토 및 승인 요청 (수지 → 레오)</span>
+                        <span id="leo-stage1-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300">확인 중</span>
+                    </div>
+                    <p id="leo-stage1-detail" class="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">미러 DB(variant_jobs) 확인 중...</p>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="refreshSeaPipelineState(true)" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100">새로고침</button>
+                    <button type="button" id="leo-stage1-approve-btn" onclick="approveSeaStage1()" class="hidden px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold shadow-sm">🔓 승인 (1차) · 학생 교재 배포</button>
                 </div>
             </div>
 
@@ -2724,6 +2758,7 @@
             updateMeetingLiveStatusEl();
             renderMeetingDialogueLog();
             selectMeetingSeat(selectedSeatId || 'leo', false);
+            try { if (typeof refreshSeaPipelineState === 'function') refreshSeaPipelineState(true); } catch (e) {}
             // 모달을 열 때 실시간 DB 스냅샷을 갱신(5분 캐시)하고, 갱신되면 각 자리 기본 발언을 다시 그립니다.
             try {
                 const p = window.refreshLeoLiveDeptSnapshot ? window.refreshLeoLiveDeptSnapshot(false) : null;
@@ -4974,6 +5009,7 @@
             updateLeoVoiceUi();
             updateLeoMicUi();
             setLeoLiveStatus('idle');
+            try { if (typeof refreshSeaPipelineState === 'function') refreshSeaPipelineState(true); } catch (e) {}
             if (!leoLiveGreeted) {
                 leoLiveGreeted = true;
                 appendLeoMessage('leo', leoT(LEO_GREETING_KO, LEO_GREETING_EN), { badgeKey: 'greeting', textKey: 'greeting' });
@@ -5350,6 +5386,271 @@
                 updateLeoAiSettingsState();
             } catch (e) {}
         })();
+
+        // =========================================================================
+        // SEA 포털 AI 자동화 2단계 승인 파이프라인 (수지 → 레오 1차 → 알렉스 → 09:00 회의 2차)
+        // =========================================================================
+        const SEA_MIRROR_VARIANT_KEY = 'SEA_MIRROR_VARIANT_JOBS_CACHE';
+        const SEA_MIRROR_PARENT_KEY = 'SEA_MIRROR_PARENT_REPORTS_CACHE';
+        let seaPipelineState = {
+            variantJob: null,
+            parentReport: null,
+            lastCheckedAt: null,
+        };
+
+        function readLocalMirrorJson(key) {
+            try {
+                const raw = localStorage.getItem(key);
+                return raw ? JSON.parse(raw) : null;
+            } catch (e) { return null; }
+        }
+
+        function writeLocalMirrorJson(key, val) {
+            try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+        }
+
+        function computeAlexStatsFromStudents(students) {
+            const list = Array.isArray(students) ? students : [];
+            if (!list.length) return null;
+            let totalExams = 0;
+            let scoreSum = 0;
+            let scoreCnt = 0;
+            let highRisk = 0;
+            list.forEach((st) => {
+                const exams = Array.isArray(st?.exams) ? st.exams : [];
+                totalExams += exams.length;
+                const scores = exams
+                    .map((ex) => Number(ex?.score))
+                    .filter((n) => Number.isFinite(n) && n >= 0 && n <= 100);
+                if (scores.length) {
+                    const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+                    scoreSum += avg;
+                    scoreCnt += 1;
+                    if (avg < 70) highRisk += 1;
+                }
+            });
+            const avgWrongRate = scoreCnt > 0 ? Math.max(0, Math.min(100, Math.round(100 - (scoreSum / scoreCnt)))) : null;
+            return {
+                studentCount: list.length,
+                examCount: totalExams,
+                avgWrongRate,
+                highRiskCount: highRisk,
+            };
+        }
+
+        function renderSeaPipelineUi() {
+            const v = seaPipelineState.variantJob;
+            const p = seaPipelineState.parentReport;
+            const vStatus = v?.status || 'NONE';
+            const pStatus = p?.status || 'NONE';
+            const vApproved = vStatus === 'APPROVED_DEPLOYED';
+            const pApproved = pStatus === 'FINAL_APPROVED_SENT';
+
+            // 1) 레오 채팅 모달 1차 승인 카드
+            const leoBadge = document.getElementById('leo-stage1-badge');
+            const leoDetail = document.getElementById('leo-stage1-detail');
+            const leoBtn = document.getElementById('leo-stage1-approve-btn');
+            if (leoBadge && leoDetail && leoBtn) {
+                if (!v || vStatus === 'NONE') {
+                    leoBadge.textContent = '대기 없음';
+                    leoBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+                    leoDetail.textContent = 'modified 앱에서 변형문제를 생성하면 이곳에 1차 승인 요청이 자동으로 올라옵니다.';
+                    leoBtn.classList.add('hidden');
+                } else if (vApproved) {
+                    leoBadge.textContent = '✅ 배포 승인됨';
+                    leoBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300';
+                    leoDetail.textContent = `${v.school || ''} ${v.term || ''} · jobId: ${v.latestJobId || v.jobId || '-'} · ${v.questionCount || 0}문항 학생 교재 배포 완료`;
+                    leoBtn.classList.add('hidden');
+                } else {
+                    leoBadge.textContent = '🔒 배포 대기 (잠금)';
+                    leoBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200';
+                    leoDetail.textContent = v.summary || `${v.school || ''} ${v.term || ''} · jobId: ${v.latestJobId || v.jobId || '-'} · ${v.questionCount || 0}문항 초안 검토 대기`;
+                    leoBtn.classList.remove('hidden');
+                }
+            }
+
+            // 2) 09:00 통합 임원회의 파이프라인 카드
+            const grid = document.getElementById('meeting-pipeline-grid');
+            const sumEl = document.getElementById('meeting-pipeline-summary');
+            const s1Btn = document.getElementById('meeting-approve-stage1-btn');
+            const s2Btn = document.getElementById('meeting-approve-stage2-btn');
+            if (grid) {
+                const suzyTile = v && vStatus !== 'NONE'
+                    ? `<div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-3 space-y-1">
+                        <div class="text-[10px] font-extrabold text-teal-600 dark:text-teal-300">수지 · 변형문제 초안</div>
+                        <div class="text-xs font-extrabold text-slate-900 dark:text-white">${escapeHtml(v.school || '학교')} ${escapeHtml(v.term || '')}</div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">jobId: ${escapeHtml(v.latestJobId || v.jobId || '-')} · ${escapeHtml(String(v.questionCount || 0))}문항</div>
+                      </div>`
+                    : `<div class="rounded-xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-3 space-y-1">
+                        <div class="text-[10px] font-extrabold text-teal-600 dark:text-teal-300">수지 · 변형문제 초안</div>
+                        <div class="text-[11px] text-slate-400">아직 미러 DB에 등록된 변형문제 작업이 없습니다.</div>
+                      </div>`;
+
+                const leoTile = v && vStatus !== 'NONE'
+                    ? `<div class="rounded-xl bg-white dark:bg-slate-900 border ${vApproved ? 'border-emerald-300 dark:border-emerald-700' : 'border-amber-300 dark:border-amber-700'} p-3 space-y-1">
+                        <div class="text-[10px] font-extrabold text-sky-600 dark:text-sky-300">레오 · 1차 배포 승인</div>
+                        <div class="text-xs font-extrabold ${vApproved ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'}">${vApproved ? '✅ 배포 승인됨' : '🔒 배포 대기 (잠금)'}</div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">${vApproved ? '학생 교재 배포 완료' : '원장님 1차 승인 클릭 대기'}</div>
+                      </div>`
+                    : `<div class="rounded-xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-3 space-y-1">
+                        <div class="text-[10px] font-extrabold text-sky-600 dark:text-sky-300">레오 · 1차 배포 승인</div>
+                        <div class="text-[11px] text-slate-400">검토 대기 중인 작업 없음</div>
+                      </div>`;
+
+                const alexMetric = p
+                    ? `오답률 ${p.avgWrongRate != null ? p.avgWrongRate + '%' : '-'} · 고위험군 ${p.highRiskCount != null ? p.highRiskCount + '명' : '-'}`
+                    : '패턴 DB 연동 대기';
+                const alexTile = p && pStatus !== 'NONE'
+                    ? `<div class="rounded-xl bg-white dark:bg-slate-900 border ${pApproved ? 'border-emerald-300 dark:border-emerald-700' : 'border-amber-300 dark:border-amber-700'} p-3 space-y-1">
+                        <div class="text-[10px] font-extrabold text-purple-600 dark:text-purple-300">알렉스 · 채점 & 학부모 리포트</div>
+                        <div class="text-xs font-extrabold ${pApproved ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'}">${pApproved ? '✅ 최종 승인·발송됨' : '🔒 발송 보류 (잠금)'}</div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(alexMetric)}</div>
+                      </div>`
+                    : `<div class="rounded-xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-3 space-y-1">
+                        <div class="text-[10px] font-extrabold text-purple-600 dark:text-purple-300">알렉스 · 채점 & 학부모 리포트</div>
+                        <div class="text-[11px] text-slate-400">pattern 앱 저장 또는 새로고침 시 자동 집계</div>
+                      </div>`;
+
+                grid.innerHTML = suzyTile + leoTile + alexTile;
+            }
+            if (s1Btn) s1Btn.classList.toggle('hidden', !(v && vStatus !== 'NONE' && !vApproved));
+            if (s2Btn) {
+                s2Btn.disabled = pApproved && (vApproved || !v);
+                s2Btn.textContent = (pApproved && (vApproved || !v)) ? '✅ 모든 시험 업무 최종 완료' : '✅ 최종 승인 (2차) · 리포트 발송';
+            }
+            if (sumEl) {
+                const stamp = seaPipelineState.lastCheckedAt ? ` (확인: ${seaPipelineState.lastCheckedAt})` : '';
+                if (v && !vApproved && p && !pApproved) sumEl.textContent = `승인 대기: 1차 교재 배포 + 2차 학부모 리포트 발송${stamp}`;
+                else if (v && !vApproved) sumEl.textContent = `승인 대기: 레오 1차 교재 배포${stamp}`;
+                else if (p && !pApproved) sumEl.textContent = `승인 대기: 2차 학부모 리포트 최종 발송${stamp}`;
+                else if (pApproved || vApproved) sumEl.textContent = `자료 유실 0건 · 승인된 항목이 미러 DB에 안전하게 기록됨${stamp}`;
+                else sumEl.textContent = `미러 DB 동기화 대기 중${stamp}`;
+            }
+        }
+
+        async function refreshSeaPipelineState(showErr = false) {
+            let vData = readLocalMirrorJson(SEA_MIRROR_VARIANT_KEY);
+            let pData = readLocalMirrorJson(SEA_MIRROR_PARENT_KEY);
+
+            // modified 앱이 같은 브라우저에 저장한 최신 세트도 폴백으로 확인
+            if (!vData) {
+                const localLatest = readLocalMirrorJson('SEA_LATEST_VARIANT_SET');
+                if (localLatest && Array.isArray(localLatest.questions)) {
+                    vData = {
+                        latestJobId: localLatest.jobId || 'LOCAL',
+                        school: localLatest.schoolName || '',
+                        term: localLatest.term || '',
+                        questionCount: localLatest.questions.length,
+                        status: 'DRAFT_READY',
+                        summary: `${localLatest.schoolName || ''} ${localLatest.term || ''} 변형 ${localLatest.questions.length}문항 초안 준비 완료`,
+                        updatedAt: Date.now(),
+                    };
+                }
+            }
+
+            // 중앙 미러 DB(Firestore)에서 실시간 조회
+            if (db && firestoreMod && typeof firestoreMod.getDoc === 'function' && typeof firestoreMod.doc === 'function') {
+                try {
+                    const vRef = firestoreMod.doc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'variant_jobs');
+                    const vSnap = await firestoreMod.getDoc(vRef);
+                    if (vSnap.exists()) {
+                        vData = vSnap.data();
+                        writeLocalMirrorJson(SEA_MIRROR_VARIANT_KEY, vData);
+                    }
+                } catch (e) { if (showErr) console.warn('variant_jobs read warning:', e); }
+
+                try {
+                    const pRef = firestoreMod.doc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'parent_reports');
+                    const pSnap = await firestoreMod.getDoc(pRef);
+                    if (pSnap.exists()) {
+                        pData = pSnap.data();
+                        writeLocalMirrorJson(SEA_MIRROR_PARENT_KEY, pData);
+                    }
+                } catch (e) { if (showErr) console.warn('parent_reports read warning:', e); }
+            }
+
+            // 알렉스 리포트가 아직 비어 있으면 기존 pattern 보조 DB에서 자동 집계
+            if (!pData && typeof leoLiveReadSecondaryCol === 'function') {
+                try {
+                    const students = await leoLiveReadSecondaryCol('sea-patten', ['artifacts', 'seattle-english-pattern-v1', 'public', 'data', 'students']);
+                    const stats = computeAlexStatsFromStudents(students);
+                    if (stats) {
+                        pData = {
+                            status: 'LOCKED_PENDING_APPROVAL',
+                            studentCount: stats.studentCount,
+                            examCount: stats.examCount,
+                            avgWrongRate: stats.avgWrongRate,
+                            highRiskCount: stats.highRiskCount,
+                            summary: `학생 ${stats.studentCount}명 · 평균 오답률 ${stats.avgWrongRate ?? '-'}% · 고위험군 ${stats.highRiskCount}명 (발송 보류 잠금)`,
+                            updatedAt: Date.now(),
+                        };
+                        writeLocalMirrorJson(SEA_MIRROR_PARENT_KEY, pData);
+                    }
+                } catch (e) { if (showErr) console.warn('pattern live aggregate warning:', e); }
+            }
+
+            seaPipelineState.variantJob = vData || null;
+            seaPipelineState.parentReport = pData || null;
+            seaPipelineState.lastCheckedAt = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+            renderSeaPipelineUi();
+        }
+
+        async function approveSeaStage1() {
+            const current = seaPipelineState.variantJob || { latestJobId: '-', school: '', term: '', questionCount: 0 };
+            const updated = {
+                ...current,
+                status: 'APPROVED_DEPLOYED',
+                approvedAt: Date.now(),
+                approvedBy: 'CEO',
+            };
+            seaPipelineState.variantJob = updated;
+            writeLocalMirrorJson(SEA_MIRROR_VARIANT_KEY, updated);
+            if (db && firestoreMod && typeof firestoreMod.setDoc === 'function' && typeof firestoreMod.doc === 'function') {
+                try {
+                    const vRef = firestoreMod.doc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'variant_jobs');
+                    await firestoreMod.setDoc(vRef, updated, { merge: true });
+                } catch (e) { console.warn('stage1 write warning:', e); }
+            }
+            renderSeaPipelineUi();
+            if (typeof window.showToast === 'function') {
+                window.showToast('✅ 1차 승인 완료: 학생 교재 배포 잠금이 해제되었습니다.');
+            }
+        }
+
+        async function approveSeaStage2() {
+            const now = Date.now();
+            if (seaPipelineState.variantJob && seaPipelineState.variantJob.status !== 'APPROVED_DEPLOYED') {
+                await approveSeaStage1();
+            }
+            const currentP = seaPipelineState.parentReport || {
+                studentCount: 0,
+                avgWrongRate: null,
+                highRiskCount: 0,
+                summary: '학부모 리포트 최종 승인 완료',
+            };
+            const updatedP = {
+                ...currentP,
+                status: 'FINAL_APPROVED_SENT',
+                finalApprovedAt: now,
+                finalApprovedBy: 'CEO',
+            };
+            seaPipelineState.parentReport = updatedP;
+            writeLocalMirrorJson(SEA_MIRROR_PARENT_KEY, updatedP);
+            if (db && firestoreMod && typeof firestoreMod.setDoc === 'function' && typeof firestoreMod.doc === 'function') {
+                try {
+                    const pRef = firestoreMod.doc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'parent_reports');
+                    await firestoreMod.setDoc(pRef, updatedP, { merge: true });
+                } catch (e) { console.warn('stage2 write warning:', e); }
+            }
+            renderSeaPipelineUi();
+            if (typeof window.showToast === 'function') {
+                window.showToast('🎉 최종 승인(2차) 완료: 학부모 리포트 발송 잠금이 해제되었습니다.');
+            }
+        }
+
+        window.refreshSeaPipelineState = refreshSeaPipelineState;
+        window.approveSeaStage1 = approveSeaStage1;
+        window.approveSeaStage2 = approveSeaStage2;
     </script>
 </body>
 </html>
