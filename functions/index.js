@@ -7,7 +7,7 @@ const GRADE_ORDER = ['초5', '초6', '중1', '중2', '중3', '고1', '고2', '�
 const DAY_KEYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 const SUBJECT_KEYS = ['Reading', 'Listening', 'Grammar', 'Voca', 'Etc'];
 const PORTAL_STATE_PATH = 'artifacts/sea-portal-default/public/data/sea_portal/main_state';
-const DAILY_REPORTS_PATH = 'artifacts/sea-portal-default/public/data/teamDailyReports';
+const DAILY_REPORTS_PATH = 'artifacts/sea-portal-default/public/data/sea_portal/teamDailyReports';
 let PROJECT_ID = 'seattlegi';
 
 function dateInSeoul(now = new Date()) {
@@ -43,8 +43,8 @@ async function getHomeworkItems(grade, student, saturdayKey, dayKey) {
   if (isSecondary(grade)) {
     return SUBJECT_KEYS.map(key => {
       const item = progress[key] || {};
-      return { label: key, text: typeof item.text === 'string' ? item.text : '', done: item.done === true };
-    }).filter(item => item.text.trim() || item.done);
+      return { key, label: key === 'Etc' ? '기타' : key, text: typeof item.text === 'string' ? item.text : '', done: item.done === true };
+    }).filter(item => item.text.trim() || item.done || item.key === 'Etc');
   }
 
   const assignmentSnap = await db.doc(`assignments/${grade}_${saturdayKey}`).get();
@@ -70,13 +70,20 @@ async function collectNonCompliance(dateKey) {
       const homework = await getHomeworkItems(grade, student, saturdayKey, dayKey);
       if (homework.length === 0) continue;
       const completedCount = homework.filter(item => item.done).length;
-      if (completedCount === 0) {
+      const noDone = completedCount === 0;
+      const etcItem = isSecondary(grade) ? homework.find(item => item.key === 'Etc') : null;
+      const etcMissing = Boolean(etcItem) && !etcItem.done;
+      if (noDone || etcMissing) {
+        const reasonParts = [];
+        if (etcMissing) reasonParts.push('기타(Etc) 미완료');
+        if (noDone) reasonParts.push('전체 미표시(0%)');
         students[`${grade}|${student}`] = {
           grade,
           student,
           recordedAt: new Date().toISOString(),
           completedCount,
           totalCount: homework.length,
+          reason: reasonParts.join(' · '),
           homework
         };
       }
@@ -95,6 +102,7 @@ async function saveHomeworkReport(dateKey, students) {
     type: '숙제 미이행 상황보고',
     content: `${dateKey} 밤 11시 기준 숙제 미이행 학생 ${Object.keys(students).length}명. 상세 명단은 숙제 미이행 학생관리에서 확인하세요.`,
     date: `${dateKey} 23:00`,
+    reportDate: dateKey,
     checked: false,
     feedback: '',
     automatic: true,
