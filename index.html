@@ -5463,6 +5463,229 @@
         let activePreviewSet = null;
         let previewShowAnswers = false;
 
+        // ── 변형문제 클라우드 동기화 ────────────────────────────────────────────
+        // 수지(modified) 앱이 쓰는 sea-modified 프로젝트의 같은 문서(mirror/variant_jobs)를 읽고,
+        // 승인 보관함은 artifacts/sea-portal-default/public/data/variant_archive 컬렉션(세트당 1문서)에 저장한다.
+        const SEA_VARIANT_CLOUD_CONFIG = {
+            apiKey: 'AIzaSyB3vZHCDCIOZ09kWAOrZFOxowwO4wY2uXw',
+            authDomain: 'sea-modified.firebaseapp.com',
+            projectId: 'sea-modified',
+            storageBucket: 'sea-modified.firebasestorage.app',
+            messagingSenderId: '520643924522',
+            appId: '1:520643924522:web:fa2f1c4d1be2798bd3e953'
+        };
+        const SEA_VARIANT_CLOUD_DATA_SEGMENTS = ['artifacts', 'sea-portal-default', 'public', 'data'];
+        const SEA_VARIANT_CLOUD_ARCHIVE_COLLECTION = 'variant_archive';
+        const SEA_VARIANT_ARCHIVE_MAX = 60;
+        const SEA_VARIANT_DOC_MAX_BYTES = 800 * 1024;
+        const SEA_VARIANT_CHUNK_MAX_BYTES = 600 * 1024;
+        let seaVariantCloudDbPromise = null;
+        let seaVariantFs = null;
+        let seaVariantArchiveSyncPromise = null;
+
+        function seaVariantByteSize(obj) {
+            try { return new TextEncoder().encode(JSON.stringify(obj)).length; } catch (e) { return -1; }
+        }
+
+        function seaVariantDocId(jobId) {
+            const raw = String(jobId || 'UNKNOWN').trim().replace(/[/#?\[\]*]/g, '_') || 'UNKNOWN';
+            return raw.startsWith('__') ? 'v' + raw : raw;
+        }
+
+        function seaVariantCloudColPath() {
+            return [...SEA_VARIANT_CLOUD_DATA_SEGMENTS, SEA_VARIANT_CLOUD_ARCHIVE_COLLECTION];
+        }
+
+        function seaVariantCloudDb() {
+            if (seaVariantCloudDbPromise) return seaVariantCloudDbPromise;
+            seaVariantCloudDbPromise = (async () => {
+                let appMod = portalAppModRef;
+                let authMod = portalAuthModRef;
+                let fsMod = firestoreMod;
+                if (!appMod || !authMod || !fsMod) {
+                    try {
+                        const mods = await Promise.all([
+                            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+                            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+                            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
+                        ]);
+                        appMod = appMod || mods[0];
+                        authMod = authMod || mods[1];
+                        fsMod = fsMod || mods[2];
+                    } catch (e) { console.warn('variant cloud SDK import warning:', e); }
+                }
+                if (!appMod || !authMod || !fsMod) return null;
+                seaVariantFs = fsMod;
+                const appName = 'sea-variant-cloud';
+                const existing = typeof appMod.getApps === 'function' ? appMod.getApps().find((a) => a.name === appName) : null;
+                const app = existing || appMod.initializeApp(SEA_VARIANT_CLOUD_CONFIG, appName);
+                let vdb = null;
+                try { vdb = fsMod.initializeFirestore(app, { experimentalForceLongPolling: true, useFetchStreams: false }); }
+                catch (e) { vdb = fsMod.getFirestore(app); }
+                const vAuth = authMod.getAuth(app);
+                try { await authMod.signInAnonymously(vAuth); } catch (e) { console.warn('variant cloud anonymous auth warning:', e); }
+                return vdb;
+            })().catch((e) => { console.warn('variant cloud db init warning:', e); return null; });
+            seaVariantCloudDbPromise.then((v) => { if (!v) seaVariantCloudDbPromise = null; });
+            return seaVariantCloudDbPromise;
+        }
+
+        function pickVariantJobData(localV, remoteV) {
+            if (!remoteV) return localV || null;
+            if (!localV) return remoteV;
+            const idsOf = (v) => [v.latestJobId, v.jobId].filter(Boolean).map(String);
+            const remoteIds = idsOf(remoteV);
+            const localIds = idsOf(localV);
+            const sameJob = remoteIds.some((id) => localIds.includes(id));
+            if (sameJob) {
+                const merged = { ...localV, ...remoteV };
+                if (!(Array.isArray(remoteV.questions) && remoteV.questions.length > 0) && Array.isArray(localV.questions) && localV.questions.length > 0) {
+                    merged.questions = localV.questions;
+                }
+                if (remoteV.latestJobId) merged.latestJobId = remoteV.latestJobId;
+                if (remoteV.jobId) merged.jobId = remoteV.jobId;
+                return merged;
+            }
+            return (Number(remoteV.updatedAt) || 0) >= (Number(localV.updatedAt) || 0) ? remoteV : localV;
+        }
+
+        async function saveVariantArchiveToCloud(entry) {
+            if (!entry || typeof entry !== 'object') return false;
+            const cloudDb = await seaWithTimeout(seaVariantCloudDb(), 8000);
+            const fs = seaVariantFs || firestoreMod;
+            if (!cloudDb || !fs) return false;
+            const docId = seaVariantDocId(entry.jobId);
+            const colPath = seaVariantCloudColPath();
+            const mainRef = fs.doc(cloudDb, ...colPath, docId);
+            let prevChunkCount = 0;
+            try {
+                const prevSnap = await fs.getDoc(mainRef);
+                if (prevSnap && typeof prevSnap.exists === 'function' && prevSnap.exists()) {
+                    prevChunkCount = Number((prevSnap.data() || {}).chunkCount) || 0;
+                }
+            } catch (e) {}
+
+            const entryBytes = seaVariantByteSize(entry);
+            let chunkCount = 0;
+            if (entryBytes >= 0 && entryBytes <= SEA_VARIANT_DOC_MAX_BYTES) {
+                const payload = { ...entry };
+                delete payload.cloudChunkCount;
+                await fs.setDoc(mainRef, { ...payload, chunkCount: 0 }, { merge: false });
+            } else {
+                // 단일 문서 1MB 제한 보호: 메타 문서 + 문제 본문은 청크 문서로 분할 저장
+                const questions = Array.isArray(entry.questions) ? entry.questions : [];
+                const meta = { ...entry, questions: [] };
+                delete meta.cloudChunkCount;
+                const chunks = [];
+                let cur = [];
+                let curBytes = 0;
+                questions.forEach((q) => {
+                    const qBytes = seaVariantByteSize(q);
+                    const sz = qBytes > 0 ? qBytes : 2000;
+                    if (cur.length > 0 && curBytes + sz > SEA_VARIANT_CHUNK_MAX_BYTES) { chunks.push(cur); cur = []; curBytes = 0; }
+                    cur.push(q); curBytes += sz;
+                });
+                if (cur.length) chunks.push(cur);
+                chunkCount = chunks.length;
+                for (let i = 0; i < chunks.length; i++) {
+                    await fs.setDoc(fs.doc(cloudDb, ...colPath, `${docId}__c${i}`), { isVariantChunk: true, jobId: entry.jobId, partIndex: i, questions: chunks[i] }, { merge: false });
+                }
+                await fs.setDoc(mainRef, { ...meta, chunkCount }, { merge: false });
+            }
+            for (let i = chunkCount; i < prevChunkCount; i++) {
+                try { await fs.deleteDoc(fs.doc(cloudDb, ...colPath, `${docId}__c${i}`)); } catch (e) {}
+            }
+            entry.cloudChunkCount = chunkCount;
+            return true;
+        }
+
+        async function fetchVariantArchiveFromCloud() {
+            const cloudDb = await seaWithTimeout(seaVariantCloudDb(), 8000);
+            const fs = seaVariantFs || firestoreMod;
+            if (!cloudDb || !fs) return [];
+            const colRef = fs.collection(cloudDb, ...seaVariantCloudColPath());
+            const snap = await seaWithTimeout(fs.getDocs(colRef), 6000);
+            const mains = [];
+            const chunkMap = {};
+            snap.forEach((d) => {
+                const data = d.data() || {};
+                if (data.isVariantChunk) {
+                    const key = String(data.jobId || d.id);
+                    if (!chunkMap[key]) chunkMap[key] = {};
+                    chunkMap[key][Number(data.partIndex) || 0] = Array.isArray(data.questions) ? data.questions : [];
+                } else if (data.jobId || data.schoolName) {
+                    mains.push(data);
+                }
+            });
+            const out = [];
+            mains.forEach((m) => {
+                const item = { ...m };
+                const chunkCount = Number(item.chunkCount) || 0;
+                if (chunkCount > 0) {
+                    const parts = chunkMap[item.jobId] || {};
+                    const q = [];
+                    for (let i = 0; i < chunkCount; i++) {
+                        const part = Array.isArray(parts[i]) ? parts[i] : [];
+                        part.forEach((x) => q.push(x));
+                    }
+                    if (!Array.isArray(item.questions) || item.questions.length === 0) item.questions = q;
+                }
+                delete item.chunkCount;
+                item.cloudChunkCount = chunkCount;
+                if (Array.isArray(item.questions) && item.questions.length > 0) out.push(item);
+            });
+            return out;
+        }
+
+        function mergeVariantArchiveLists(cloudList, localList) {
+            const map = new Map();
+            const keyOf = (x) => String(x.jobId || x.latestJobId || ('local-' + (x.approvedAt || x.createdAt || Math.random())));
+            (Array.isArray(localList) ? localList : []).forEach((x) => {
+                if (x && typeof x === 'object') map.set(keyOf(x), x);
+            });
+            (Array.isArray(cloudList) ? cloudList : []).forEach((x) => {
+                if (!x || typeof x !== 'object') return;
+                const k = keyOf(x);
+                const prev = map.get(k);
+                if (!prev || (Number(x.approvedAt) || 0) >= (Number(prev.approvedAt) || 0)) map.set(k, x);
+            });
+            return [...map.values()].sort((a, b) => (Number(b.approvedAt) || 0) - (Number(a.approvedAt) || 0));
+        }
+
+        function syncVariantArchiveFromCloud() {
+            if (seaVariantArchiveSyncPromise) return seaVariantArchiveSyncPromise;
+            const p = (async () => {
+                let cloudList = [];
+                try { cloudList = await fetchVariantArchiveFromCloud(); }
+                catch (e) { console.warn('variant_archive cloud read warning:', e); }
+                const localList = getVariantArchiveList();
+                const merged = mergeVariantArchiveLists(cloudList, localList).slice(0, SEA_VARIANT_ARCHIVE_MAX);
+                saveVariantArchiveList(merged);
+                // 로컬에만 남아 있던 기존 승인 건을 클라우드로 1회 이관
+                try {
+                    const cloudKeys = new Set(cloudList.map((x) => String(x.jobId || '')));
+                    const localOnly = merged.filter((x) => x.jobId && !cloudKeys.has(String(x.jobId)) && Array.isArray(x.questions) && x.questions.length > 0);
+                    if (localOnly.length) {
+                        let migrated = false;
+                        for (const item of localOnly.slice(0, 30)) {
+                            try { if (await saveVariantArchiveToCloud(item)) migrated = true; } catch (e) { console.warn('variant_archive migrate warning:', e); }
+                        }
+                        if (migrated) saveVariantArchiveList(mergeVariantArchiveLists(cloudList, getVariantArchiveList()).slice(0, SEA_VARIANT_ARCHIVE_MAX));
+                    }
+                } catch (e) { console.warn('variant_archive migration warning:', e); }
+                try { renderSeaPipelineUi(); } catch (e) {}
+                try {
+                    const modal = document.getElementById('variant-archive-modal');
+                    if (modal && !modal.classList.contains('hidden')) renderVariantArchiveModal();
+                } catch (e) {}
+                return getVariantArchiveList();
+            })();
+            seaVariantArchiveSyncPromise = p;
+            p.then(() => { if (seaVariantArchiveSyncPromise === p) seaVariantArchiveSyncPromise = null; },
+                   () => { if (seaVariantArchiveSyncPromise === p) seaVariantArchiveSyncPromise = null; });
+            return p;
+        }
+
         function getVariantArchiveList() {
             const list = readLocalMirrorJson(SEA_VARIANT_ARCHIVE_KEY);
             return Array.isArray(list) ? list : [];
@@ -5475,13 +5698,17 @@
         function getCurrentFullVariantSet() {
             const v = seaPipelineState.variantJob;
             const localLatest = readLocalMirrorJson('SEA_LATEST_VARIANT_SET');
-            if (localLatest && Array.isArray(localLatest.questions) && localLatest.questions.length > 0) {
-                if (!v || !v.latestJobId || localLatest.jobId === v.latestJobId || localLatest.jobId === v.jobId) {
-                    return localLatest;
-                }
+            const localHasQ = Boolean(localLatest && Array.isArray(localLatest.questions) && localLatest.questions.length > 0);
+            const cloudHasQ = Boolean(v && Array.isArray(v.questions) && v.questions.length > 0);
+            const vJobId = v ? (v.latestJobId || v.jobId || '') : '';
+            const sameJob = localHasQ && vJobId && (localLatest.jobId === vJobId || localLatest.jobId === v.jobId);
+            if (sameJob) {
+                if (cloudHasQ) return { ...localLatest, ...v, questions: v.questions };
+                return localLatest;
             }
-            if (v && Array.isArray(v.questions) && v.questions.length > 0) return v;
-            return localLatest || null;
+            if (cloudHasQ) return v;
+            if (!v) return localHasQ ? localLatest : null;
+            return null;
         }
 
         function renderSeaPipelineUi() {
@@ -5514,7 +5741,8 @@
                     leoBadge.textContent = '🔒 검토·승인 대기';
                     leoBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200';
                     leoDetail.textContent = v.summary || `${v.school || ''} ${gradeLabel} ${v.term || ''} · jobId: ${v.latestJobId || v.jobId || '-'} · ${v.questionCount || 0}문항`;
-                    leoBtn.classList.remove('hidden');
+                    if (hasPreview) leoBtn.classList.remove('hidden');
+                    else leoBtn.classList.add('hidden');
                 }
             }
             if (leoPrevBtn) leoPrevBtn.classList.toggle('hidden', !hasPreview);
@@ -5653,19 +5881,26 @@
             });
         }
 
-        function openVariantArchiveModal() {
+        function refreshVariantArchiveSchoolFilter(keep) {
+            const schoolSel = document.getElementById('archive-school-filter');
+            if (!schoolSel) return;
+            const list = getVariantArchiveList();
+            const schools = [...new Set(list.map((x) => x.schoolName || x.school).filter(Boolean))];
+            schoolSel.innerHTML = '<option value="__ALL__">전체 학교</option>' + schools.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+            if (keep && schools.includes(keep)) schoolSel.value = keep;
+        }
+
+        async function openVariantArchiveModal() {
             const modal = document.getElementById('variant-archive-modal');
             if (!modal) return;
-            const list = getVariantArchiveList();
             const schoolSel = document.getElementById('archive-school-filter');
-            if (schoolSel) {
-                const keep = schoolSel.value;
-                const schools = [...new Set(list.map((x) => x.schoolName || x.school).filter(Boolean))];
-                schoolSel.innerHTML = '<option value="__ALL__">전체 학교</option>' + schools.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-                if (keep && schools.includes(keep)) schoolSel.value = keep;
-            }
-            renderVariantArchiveModal();
+            const keep = schoolSel ? schoolSel.value : '__ALL__';
             modal.classList.remove('hidden');
+            refreshVariantArchiveSchoolFilter(keep);
+            renderVariantArchiveModal();
+            try { await syncVariantArchiveFromCloud(); } catch (e) { console.warn('variant_archive open sync warning:', e); }
+            refreshVariantArchiveSchoolFilter(keep);
+            renderVariantArchiveModal();
         }
 
         function closeVariantArchiveModal() {
@@ -5726,13 +5961,30 @@
             const item = getVariantArchiveList()[idx];
             if (item) printVariantSetPdf(item);
         }
-        function deleteVariantArchiveItem(idx) {
+        async function deleteVariantArchiveItem(idx) {
             const list = getVariantArchiveList();
             if (idx < 0 || idx >= list.length) return;
+            const removed = list[idx];
             list.splice(idx, 1);
             saveVariantArchiveList(list);
             renderVariantArchiveModal();
             renderSeaPipelineUi();
+            if (!removed || !removed.jobId) return;
+            try {
+                const cloudDb = await seaWithTimeout(seaVariantCloudDb(), 8000);
+                const fs = seaVariantFs || firestoreMod;
+                if (!cloudDb || !fs) throw new Error('variant cloud db not ready');
+                const colPath = seaVariantCloudColPath();
+                const docId = seaVariantDocId(removed.jobId);
+                await seaWithTimeout(fs.deleteDoc(fs.doc(cloudDb, ...colPath, docId)), 6000);
+                const chunkCount = Number(removed.cloudChunkCount || removed.chunkCount || 0);
+                for (let i = 0; i < chunkCount; i++) {
+                    try { await fs.deleteDoc(fs.doc(cloudDb, ...colPath, `${docId}__c${i}`)); } catch (e) {}
+                }
+            } catch (e) {
+                console.warn('variant_archive cloud delete warning:', e);
+                if (typeof window.showToast === 'function') window.showToast('클라우드 보관함 삭제에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+            }
         }
 
         function readLocalMirrorJson(key) {
@@ -5793,9 +6045,13 @@
                 if (!vData || (vData.latestJobId !== latestJobId && vData.jobId !== latestJobId)) {
                     vData = {
                         latestJobId,
+                        jobId: latestJobId,
                         school: localLatest.schoolName || '',
+                        schoolName: localLatest.schoolName || '',
+                        grade: localLatest.grade || '',
                         term: localLatest.term || '',
                         questionCount: localLatest.questions.length,
+                        questions: localLatest.questions,
                         status: 'DRAFT_READY',
                         summary: `${localLatest.schoolName || ''} ${localLatest.term || ''} 변형 ${localLatest.questions.length}문항 초안 준비 완료`,
                         updatedAt: Date.now(),
@@ -5809,19 +6065,25 @@
             seaPipelineState.lastCheckedAt = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
             renderSeaPipelineUi();
 
-            // 중앙 미러 DB(Firestore)에서 실시간 조회 (최대 3.5초 타임아웃)
-            if (db && firestoreMod && typeof firestoreMod.getDoc === 'function' && typeof firestoreMod.doc === 'function') {
+            // 변형문제 클라우드 DB(sea-modified: 수지 앱과 같은 프로젝트)에서 variant_jobs + 보관함 조회
+            {
                 try {
-                    const vRef = firestoreMod.doc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'variant_jobs');
-                    const vSnap = await seaWithTimeout(firestoreMod.getDoc(vRef), 3500);
-                    if (vSnap.exists()) {
-                        const remoteV = vSnap.data();
-                        if (!vData || (remoteV.updatedAt || 0) >= (vData.updatedAt || 0)) {
-                            vData = remoteV;
+                    const variantDb = await seaWithTimeout(seaVariantCloudDb(), 8000);
+                    const vFs = seaVariantFs || firestoreMod;
+                    if (variantDb && vFs && typeof vFs.getDoc === 'function' && typeof vFs.doc === 'function') {
+                        const vRef = vFs.doc(variantDb, ...SEA_VARIANT_CLOUD_DATA_SEGMENTS, 'mirror', 'variant_jobs');
+                        const vSnap = await seaWithTimeout(vFs.getDoc(vRef), 5000);
+                        if (vSnap.exists()) {
+                            vData = pickVariantJobData(vData, vSnap.data());
                             writeLocalMirrorJson(SEA_MIRROR_VARIANT_KEY, vData);
                         }
                     }
                 } catch (e) { if (showErr) console.warn('variant_jobs read warning:', e); }
+                try { await syncVariantArchiveFromCloud(); } catch (e) { if (showErr) console.warn('variant_archive sync warning:', e); }
+            }
+
+            // 중앙 미러 DB(Firestore)에서 실시간 조회 (최대 3.5초 타임아웃)
+            if (db && firestoreMod && typeof firestoreMod.getDoc === 'function' && typeof firestoreMod.doc === 'function') {
 
                 try {
                     const pRef = firestoreMod.doc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'parent_reports');
@@ -5864,43 +6126,72 @@
 
         async function approveSeaStage1() {
             const fullSet = getCurrentFullVariantSet();
+            if (!fullSet || !Array.isArray(fullSet.questions) || fullSet.questions.length === 0) {
+                if (typeof window.showToast === 'function') {
+                    window.showToast('문제 본문이 없어 보관함에 저장할 수 없습니다. 수지(modified) 앱에서 변형문제를 다시 생성해 주세요.');
+                }
+                return;
+            }
             const current = seaPipelineState.variantJob || { latestJobId: '-', school: '', grade: '1학년', term: '', questionCount: 0 };
+            const jobId = String(fullSet.jobId || current.latestJobId || current.jobId || '-');
+            const approvedAt = Date.now();
+            const approvedAtText = new Date(approvedAt).toLocaleString('ko-KR');
             const updated = {
                 ...current,
-                grade: current.grade || fullSet?.grade || '1학년',
+                latestJobId: current.latestJobId || jobId,
+                jobId: current.jobId || jobId,
+                school: current.school || fullSet.schoolName || fullSet.school || '',
+                schoolName: current.schoolName || fullSet.schoolName || fullSet.school || '',
+                grade: current.grade || fullSet.grade || '1학년',
+                term: current.term || fullSet.term || '',
+                questionCount: fullSet.questions.length,
                 status: 'APPROVED_DEPLOYED',
-                approvedAt: Date.now(),
+                approvedAt,
+                approvedAtText,
                 approvedBy: 'CEO',
             };
+            if (!(Array.isArray(updated.questions) && updated.questions.length > 0)) updated.questions = fullSet.questions;
             seaPipelineState.variantJob = updated;
             writeLocalMirrorJson(SEA_MIRROR_VARIANT_KEY, updated);
 
-            // 학교별·학년별 승인 변형문제 보관함에 자동 저장
-            if (fullSet && Array.isArray(fullSet.questions) && fullSet.questions.length > 0) {
-                const archive = getVariantArchiveList();
-                const entry = {
-                    ...fullSet,
-                    schoolName: fullSet.schoolName || updated.school || '',
-                    grade: fullSet.grade || updated.grade || '1학년',
-                    jobId: fullSet.jobId || updated.latestJobId || '-',
-                    approvedAt: updated.approvedAt,
-                    approvedAtText: new Date(updated.approvedAt).toLocaleString('ko-KR'),
-                };
-                const existingIdx = archive.findIndex((x) => x.jobId && x.jobId === entry.jobId);
-                if (existingIdx >= 0) archive[existingIdx] = entry;
-                else archive.unshift(entry);
-                saveVariantArchiveList(archive.slice(0, 60));
-            }
+            // 학교별·학년별 승인 변형문제 보관함에 자동 저장 (로컬 + 클라우드)
+            const entry = {
+                ...fullSet,
+                schoolName: fullSet.schoolName || fullSet.school || updated.school || '',
+                grade: fullSet.grade || updated.grade || '1학년',
+                term: fullSet.term || updated.term || '',
+                jobId,
+                approvedAt,
+                approvedAtText,
+                approvedBy: 'CEO',
+            };
+            delete entry.cloudChunkCount;
+            const archive = getVariantArchiveList();
+            const existingIdx = archive.findIndex((x) => x.jobId && x.jobId === entry.jobId);
+            if (existingIdx >= 0) archive[existingIdx] = entry;
+            else archive.unshift(entry);
+            saveVariantArchiveList(archive.slice(0, SEA_VARIANT_ARCHIVE_MAX));
 
-            if (db && firestoreMod && typeof firestoreMod.setDoc === 'function' && typeof firestoreMod.doc === 'function') {
-                try {
-                    const vRef = firestoreMod.doc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'variant_jobs');
-                    await firestoreMod.setDoc(vRef, updated, { merge: true });
-                } catch (e) { console.warn('stage1 write warning:', e); }
-            }
+            let cloudSaved = false;
+            try {
+                const cloudDb = await seaWithTimeout(seaVariantCloudDb(), 8000);
+                const fs = seaVariantFs || firestoreMod;
+                if (cloudDb && fs && typeof fs.setDoc === 'function') {
+                    try {
+                        const vRef = fs.doc(cloudDb, ...SEA_VARIANT_CLOUD_DATA_SEGMENTS, 'mirror', 'variant_jobs');
+                        const jobPayload = { ...updated };
+                        const jobBytes = seaVariantByteSize(jobPayload);
+                        if (jobBytes > SEA_VARIANT_DOC_MAX_BYTES) delete jobPayload.questions;
+                        await seaWithTimeout(fs.setDoc(vRef, jobPayload, { merge: true }), 6000);
+                    } catch (e) { console.warn('stage1 write warning:', e); }
+                    try { cloudSaved = await saveVariantArchiveToCloud(entry); }
+                    catch (e) { console.warn('variant_archive cloud save warning:', e); }
+                    saveVariantArchiveList(archive.slice(0, SEA_VARIANT_ARCHIVE_MAX));
+                }
+            } catch (e) { console.warn('variant cloud approve warning:', e); }
             renderSeaPipelineUi();
             if (typeof window.showToast === 'function') {
-                window.showToast('✅ 승인 완료! 학교·학년별 [변형문제 보관함]에 저장되었습니다.');
+                window.showToast(cloudSaved ? '✅ 승인 완료! 클라우드 [변형문제 보관함]에 저장되어 다른 기기에서도 보입니다.' : '✅ 승인 완료! 이 기기의 [변형문제 보관함]에 저장되었습니다. (클라우드 동기화는 다음 새로고침 시 재시도)');
             }
         }
 
