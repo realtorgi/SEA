@@ -3627,6 +3627,14 @@
                 const deptLabel = dept ? (en ? meetingEnDeptName(dept) : dept.name) : '';
                 const managerLabel = dept ? (en ? meetingEnManager(dept) : rep.manager) : rep.manager;
                 const typeLabel = en ? translateReportType(rep.type) : rep.type;
+                const isHomeworkAutoReport = rep.source === 'homeworkNonCompliance' || String(rep.id || '').startsWith('auto_homework_');
+                const reportDateMatch = String(rep.reportDate || '').match(/^\d{4}-\d{2}-\d{2}$/)
+                    || String(rep.id || '').replace(/^auto_homework_/, '').match(/^\d{4}-\d{2}-\d{2}$/)
+                    || String(rep.date || '').match(/^\d{4}-\d{2}-\d{2}/);
+                const homeworkDateParam = reportDateMatch ? reportDateMatch[0] : '';
+                const homeworkDetailLink = isHomeworkAutoReport
+                    ? `https://realtorgi.github.io/SEA/homework-missing/${homeworkDateParam ? `?date=${encodeURIComponent(homeworkDateParam)}` : ''}`
+                    : '';
                 return `
                     <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
                         <div class="flex justify-between items-center gap-2">
@@ -3634,6 +3642,7 @@
                             <span class="text-[11px] text-slate-400 shrink-0">${escapeHtml(rep.date)}</span>
                         </div>
                         <p class="text-slate-700 dark:text-slate-200 whitespace-pre-line">${escapeHtml(rep.content)}</p>
+                        ${homeworkDetailLink ? `<div class="pt-0.5"><a href="${escapeHtml(homeworkDetailLink)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-700/60 px-2.5 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60">${en ? 'View detailed list →' : '상세 명단 보기 →'}</a></div>` : ''}
                         <div class="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
                             ${rep.feedback ? `<div class="p-2.5 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-800/60 text-slate-700 dark:text-slate-200"><span class="font-bold text-indigo-600 dark:text-indigo-400">${en ? 'CEO response: ' : '원장님 응답: '}</span>${safeFeedback}</div>` : ''}
                             <div class="flex gap-2">
