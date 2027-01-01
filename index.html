@@ -1850,7 +1850,7 @@
                 avatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&q=80&w=200',
                 teams: [
                     { id: 't4', name: '숙제 관리', engName: 'Homework Tracking', url: 'https://realtorgi.github.io/homework' },
-                    { id: 't11', name: '숙제 미이행 학생관리', engName: 'Missing Homework Management', url: 'https://realtorgi.github.io/SEA/homework-missing/' }
+                    { id: 't11', name: '숙제 미이행 학생관리', engName: 'Missing Homework Management', url: 'https://realtorgi.github.io/homework-missing/' }
                 ]
             },
             {
@@ -3686,7 +3686,7 @@
                     || String(rep.date || '').match(/^\d{4}-\d{2}-\d{2}/);
                 const homeworkDateParam = reportDateMatch ? reportDateMatch[0] : '';
                 const homeworkDetailLink = isHomeworkAutoReport
-                    ? `https://realtorgi.github.io/SEA/homework-missing/${homeworkDateParam ? `?date=${encodeURIComponent(homeworkDateParam)}` : ''}`
+                    ? `https://realtorgi.github.io/homework-missing/${homeworkDateParam ? `?date=${encodeURIComponent(homeworkDateParam)}` : ''}`
                     : '';
                 return `
                     <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
