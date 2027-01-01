@@ -7,7 +7,7 @@ const GRADE_ORDER = ['초5', '초6', '중1', '중2', '중3', '고1', '고2', '�
 const DAY_KEYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 const SUBJECT_KEYS = ['Reading', 'Listening', 'Grammar', 'Voca', 'Etc'];
 const PORTAL_STATE_PATH = 'artifacts/sea-portal-default/public/data/sea_portal/main_state';
-const DAILY_REPORTS_PATH = 'artifacts/sea-portal-default/public/data/sea_portal/teamDailyReports';
+const DAILY_REPORTS_PATH = 'artifacts/sea-portal-default/public/data/teamDailyReports';
 let PROJECT_ID = 'seattlegi';
 
 function dateInSeoul(now = new Date()) {
