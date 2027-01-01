@@ -536,6 +536,7 @@
                     <span id="leo-chat-settings-chevron" class="shrink-0">▾</span>
                 </button>
                 <div id="leo-chat-settings-panel" class="hidden px-4 sm:px-5 pb-3 space-y-2.5">
+                    <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">기본으로 공용 보안 프록시에 연결되어 있어 API 키 없이 바로 사용할 수 있습니다. 키를 비워 두고 [저장]하면 공용 프록시로 연결되고, 내 Gemini API 키를 입력하면 이 브라우저에서 그 키로 직접 연결합니다.</p>
                     <div>
                         <label for="leo-chat-api-key" class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">Gemini API 키 <span class="font-normal">(이 브라우저에만 저장 · 코드에 기록되지 않습니다)</span></label>
                         <div class="flex gap-2">
@@ -2764,6 +2765,97 @@
             if (gradeQ) hits = hits.filter(x => sdexNorm(x.gradeLabel || x.grade) === gradeQ || sdexNorm(x.gradeLabel || x.grade).includes(gradeQ));
             return hits;
         }
+        function sdexPatternExamTypeLabel(v) { return v === 'school' ? '내신고사' : (v === 'mock' ? '모의고사' : (sdexStr(v) || '-')); }
+        function sdexPatternNumList(arr) {
+            return (Array.isArray(arr) ? arr : []).map(x => sdexStr(x)).filter(Boolean).join(', ');
+        }
+        // 오답 번호 목록 정규화: 숫자/문자열 배열(또는 "12, 18" 문자열) → 숫자 오름차순 배열 (숫자가 아닌 항목은 문자열로 보존)
+        function sdexNormWrongNumbers(raw) {
+            if (raw == null) return null;
+            let arr = raw;
+            if (typeof arr === 'string') arr = arr.split(/[,\s·\/]+/);
+            if (!Array.isArray(arr)) return null;
+            const nums = []; const strs = [];
+            for (const item of arr) {
+                const t = sdexStr(item);
+                if (!t) continue;
+                const compact = t.replace(/\s/g, '');
+                if (/^[\d.]+(?:번)?$/.test(compact)) {
+                    const n = Number(compact.replace(/[^\d]/g, ''));
+                    if (Number.isInteger(n) && n >= 1 && n <= 100) { if (!nums.includes(n)) nums.push(n); continue; }
+                    return null;
+                }
+                if (!strs.includes(t)) strs.push(t);
+            }
+            nums.sort((a, b) => a - b);
+            return nums.concat(strs);
+        }
+        function sdexNormItemKey(v) {
+            const t = sdexStr(v);
+            const m = t.match(/\d+/);
+            return m ? `${Number(m[0])}번` : t;
+        }
+        // 오답 사유 정규화: [{item,reason[,markEvidence]}] 배열 또는 {"12":"사유"} 맵 → [{item:"12번",reason,..}]
+        function sdexNormItemReasons(raw) {
+            if (raw == null) return null;
+            const out = [];
+            const pushOne = (itemRaw, reasonRaw, evRaw) => {
+                const item = sdexNormItemKey(itemRaw);
+                const reason = String(reasonRaw == null ? '' : reasonRaw).trim();
+                if (!item || !reason) return false;
+                const o = { item, reason };
+                if (evRaw != null && sdexStr(evRaw)) o.markEvidence = sdexStr(evRaw);
+                out.push(o);
+                return true;
+            };
+            if (Array.isArray(raw)) {
+                for (const el of raw) {
+                    if (el == null) continue;
+                    if (typeof el === 'string' || typeof el === 'number') {
+                        const m = String(el).match(/^\s*(\d+)\s*(?:번)?\s*[:：.\-]\s*([\s\S]+)$/);
+                        if (!m) return null;
+                        if (!pushOne(m[1], m[2])) return null;
+                    } else if (typeof el === 'object') {
+                        const itemRaw = el.item != null ? el.item : (el.number != null ? el.number : (el.no != null ? el.no : el.num));
+                        const reasonRaw = el.reason != null ? el.reason : (el.text != null ? el.text : (el.memo != null ? el.memo : el.content));
+                        const markRaw = el.markEvidence != null ? el.markEvidence : el.evidence;
+                        if (!pushOne(itemRaw, reasonRaw, markRaw)) return null;
+                    } else return null;
+                }
+                return out.length ? out : null;
+            }
+            if (typeof raw === 'object') {
+                for (const k of Object.keys(raw)) {
+                    const v = raw[k];
+                    let reasonRaw = ''; let markRaw = null;
+                    if (typeof v === 'string') reasonRaw = v;
+                    else if (v && typeof v === 'object') {
+                        reasonRaw = v.reason != null ? v.reason : (v.text != null ? v.text : (v.memo != null ? v.memo : v.content));
+                        markRaw = v.markEvidence != null ? v.markEvidence : v.evidence;
+                    }
+                    if (!pushOne(k, reasonRaw, markRaw)) return null;
+                }
+                return out.length ? out : null;
+            }
+            return null;
+        }
+        // 기존 오답 사유 배열에 새 사유를 문항 번호별로 병합(같은 번호는 reason 교체, 새 번호는 추가, 나머지 문항은 그대로 보존)
+        function sdexMergeItemReasons(existing, incoming) {
+            const list = (Array.isArray(existing) ? existing : []).map(x => Object.assign({}, x));
+            incoming.forEach(nr => {
+                const hit = list.find(x => x && sdexNorm(x.item) === sdexNorm(nr.item));
+                if (hit) {
+                    hit.reason = nr.reason;
+                    if (nr.markEvidence != null) hit.markEvidence = nr.markEvidence;
+                } else {
+                    list.push(Object.assign({}, nr));
+                }
+            });
+            const numOf = it => { const m = sdexStr(it).match(/\d+/); return m ? Number(m[0]) : 99999; };
+            return list.map((x, i) => ({ x, i }))
+                .sort((a, b) => (numOf(a.x && a.x.item) - numOf(b.x && b.x.item)) || (a.i - b.i))
+                .map(o => o.x);
+        }
         async function sdexResolvePattern(action) {
             const match = action.match || {};
             const payload = action.payload || {};
@@ -2777,22 +2869,149 @@
             });
             const st = hits[0];
             if (action.op === 'update') {
+                const hasKey = (obj, k) => Object.prototype.hasOwnProperty.call(obj || {}, k);
+                const wantsExam = ['score', 'wrongNumbers', 'examGrade', 'itemReasons'].some(k => hasKey(payload, k));
+                const wantsMemo = hasKey(payload, 'mockMemo') || hasKey(payload, 'schoolMemo') || payload.text != null || payload.memo != null;
+                if (!wantsExam && !wantsMemo) return sdexResult('invalid', { message: '수정할 항목이 없습니다. 회차의 점수(score)·오답 번호(wrongNumbers)·등급(examGrade)·오답 사유(itemReasons), 또는 메모(memoType+text / schoolMemo / mockMemo)를 지정해 주세요.' });
+
+                // --- 학생 문서 메모(모의/내신) 변경 계획 — 기존 update(메모) 동작 유지 ---
+                const base = sdexSplitLegacyMemo(st);
+                const curMock = base.mockMemo || ''; const curSchool = base.schoolMemo || '';
+                let newMock = curMock; let newSchool = curSchool;
+                if (hasKey(payload, 'mockMemo') && payload.mockMemo != null) newMock = String(payload.mockMemo).trim();
+                if (hasKey(payload, 'schoolMemo') && payload.schoolMemo != null) newSchool = String(payload.schoolMemo).trim();
                 const memoType = sdexNorm(sdexPick(payload, ['memoType', 'type', 'kind'])) || 'mock';
                 const isSchool = /school|내신/.test(memoType);
                 const text = payload.text != null ? String(payload.text) : (payload.memo != null ? String(payload.memo) : null);
-                if (text === null) return sdexResult('invalid', { message: '수정할 메모 내용(text)이 필요합니다.' });
-                const base = sdexSplitLegacyMemo(st);
-                const curMock = base.mockMemo || ''; const curSchool = base.schoolMemo || '';
-                const newMock = isSchool ? curMock : text.trim();
-                const newSchool = isSchool ? text.trim() : curSchool;
-                if (newMock === curMock && newSchool === curSchool) return sdexResult('invalid', { message: '현재 DB 메모와 같아 바뀌는 내용이 없습니다.' });
-                const typeLabel = isSchool ? '내신 메모' : '모의 메모';
+                if (text !== null) {
+                    if (isSchool) newSchool = text.trim(); else newMock = text.trim();
+                }
+                const memoChanged = newMock !== curMock || newSchool !== curSchool;
+                const memoChanges = [];
+                if (newMock !== curMock) memoChanges.push({ key: '모의 메모', from: sdexTrunc(curMock, 120) || '(없음)', to: sdexTrunc(newMock, 120) || '(없음)' });
+                if (newSchool !== curSchool) memoChanges.push({ key: '내신 메모', from: sdexTrunc(curSchool, 120) || '(없음)', to: sdexTrunc(newSchool, 120) || '(없음)' });
+
+                if (!wantsExam) {
+                    if (!memoChanged) return sdexResult('invalid', { message: '현재 DB 메모와 같아 바뀌는 내용이 없습니다.' });
+                    const typeLabel = isSchool ? '내신 메모' : '모의 메모';
+                    return sdexResult('ok', {
+                        target: { mode: 'update_memo', docId: st._id, memoType: isSchool ? 'school' : 'mock', newMock, newSchool, curMock, curSchool, name: st.name, gradeLabel: st.gradeLabel || st.grade || '' },
+                        display: { title: `${st.name || '학생'} (${st.gradeLabel || st.grade || '-'}) · ${typeLabel}`, fields: sdexPatternFields(st) },
+                        changes: memoChanges
+                    });
+                }
+
+                // --- 회차별 값 수정 계획 (score / wrongNumbers / examGrade / itemReasons) ---
+                const exams = Array.isArray(st.exams) ? st.exams : [];
+                if (!exams.length) return sdexResult('invalid', { message: `${st.name || '학생'} 학생에게 등록된 시험 회차가 없습니다.` });
+                const titleQ = sdexNorm(sdexPick(match, ['examTitle', 'title', '회차', 'exam']));
+                const examIdRaw = sdexPick(match, ['examId']);
+                const typeQ = sdexNorm(sdexPick(payload, ['examType']) || sdexPick(match, ['examType', '시험종류']));
+                const typeQMap = /모의|mock/.test(typeQ) ? 'mock' : (/내신|school/.test(typeQ) ? 'school' : typeQ);
+                let examHits = [];
+                if (examIdRaw !== '' && Number.isInteger(Number(examIdRaw))) {
+                    examHits = exams.map((e, i) => ({ e, i })).filter(x => Number(x.e && x.e.id) === Number(examIdRaw));
+                } else if (titleQ) {
+                    examHits = exams.map((e, i) => ({ e, i })).filter(x => sdexNorm(x.e && x.e.title).includes(titleQ) || titleQ.includes(sdexNorm(x.e && x.e.title)));
+                } else if (exams.length === 1) {
+                    examHits = [{ e: exams[0], i: 0 }];
+                } else {
+                    return sdexResult('invalid', { message: `${st.name || '학생'} 학생에게 회차가 ${exams.length}개 있습니다. 수정할 회차(examTitle)를 지정해 주세요: ${exams.map(e => sdexStr(e && e.title)).filter(Boolean).join(', ')}` });
+                }
+                if (typeQ && typeQMap) examHits = examHits.filter(x => sdexNorm(x.e.examType) === sdexNorm(typeQMap));
+                if (!examHits.length) return sdexResult('not_found', { message: `${st.name || '학생'} 학생의 회차 중 조건에 맞는 시험을 찾지 못했습니다. (${titleQ || '회차 미지정'})` });
+                if (examHits.length > 1) return sdexResult('ambiguous', {
+                    message: `${st.name || '학생'} 학생에게 조건에 맞는 회차가 ${examHits.length}개라 자동으로 실행하지 않았습니다. 시험 종류(모의/내신)나 회차명을 더 정확히 지정해 주세요.`,
+                    candidates: examHits.map(x => sdexCand(`${x.e.title || '회차'} · ${x.e.examType === 'school' ? '내신' : '모의'} · ${x.e.score != null ? x.e.score + '점' : '점수 없음'}`, [{ key: '회차', value: sdexStr(x.e.title) || '-' }, { key: '종류', value: sdexPatternExamTypeLabel(x.e.examType) }, { key: '점수', value: x.e.score != null ? String(x.e.score) : '-' }]))
+                });
+                const hit = examHits[0];
+                const oldExam = JSON.parse(JSON.stringify(hit.e || {}));
+                const newExam = JSON.parse(JSON.stringify(hit.e || {}));
+                const examChanges = [];
+                const changedExamFields = [];
+                const sameJson = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+
+                if (hasKey(payload, 'score')) {
+                    const rawScore = payload.score;
+                    const sScore = sdexStr(rawScore);
+                    const scoreNum = (rawScore === null || sScore === '') ? NaN : Number(String(rawScore).replace(/[^0-9.\-]/g, ''));
+                    if (!Number.isFinite(scoreNum) || scoreNum < 0 || scoreNum > 100) return sdexResult('invalid', { message: `점수(score)는 0~100 사이 숫자여야 합니다: '${rawScore}'` });
+                    const nextScore = Math.round(scoreNum * 100) / 100;
+                    if (!sameJson(oldExam.score, nextScore)) {
+                        newExam.score = nextScore;
+                        changedExamFields.push('score');
+                        examChanges.push({ key: '점수', from: oldExam.score != null ? `${oldExam.score}점` : '(없음)', to: `${nextScore}점` });
+                    }
+                }
+                if (hasKey(payload, 'wrongNumbers')) {
+                    const wn = sdexNormWrongNumbers(payload.wrongNumbers);
+                    if (wn === null) return sdexResult('invalid', { message: `오답 번호(wrongNumbers)는 숫자 목록이어야 합니다. 예: [12, 18] (받은 값: ${JSON.stringify(payload.wrongNumbers)})` });
+                    if (!sameJson(oldExam.wrongNumbers, wn)) {
+                        newExam.wrongNumbers = wn;
+                        changedExamFields.push('wrongNumbers');
+                        examChanges.push({ key: '오답 번호', from: sdexPatternNumList(oldExam.wrongNumbers) || '(없음)', to: sdexPatternNumList(wn) || '(없음)' });
+                    }
+                }
+                if (hasKey(payload, 'examGrade')) {
+                    const rawG = payload.examGrade;
+                    const sG = sdexStr(rawG);
+                    let nextG = null;
+                    if (rawG !== null && sG !== '' && !/^(null|none|-)$/i.test(sG)) {
+                        const gNum = Number(String(rawG).replace(/[^0-9]/g, ''));
+                        if (!Number.isInteger(gNum) || gNum < 1 || gNum > 9) return sdexResult('invalid', { message: `등급(examGrade)은 1~9 정수 또는 null이어야 합니다: '${rawG}'` });
+                        nextG = gNum;
+                    }
+                    const beforeG = oldExam.examGrade == null ? null : oldExam.examGrade;
+                    if (beforeG !== nextG) {
+                        newExam.examGrade = nextG;
+                        changedExamFields.push('examGrade');
+                        examChanges.push({ key: '등급', from: beforeG == null ? '(없음)' : `${beforeG}등급`, to: nextG == null ? '(등급 없음)' : `${nextG}등급` });
+                    }
+                }
+                if (hasKey(payload, 'itemReasons')) {
+                    const incoming = sdexNormItemReasons(payload.itemReasons);
+                    if (incoming === null) return sdexResult('invalid', { message: '오답 사유(itemReasons)는 [{"item":"13번","reason":"사유"}] 배열 또는 {"13":"사유"} 맵이어야 합니다.' });
+                    const oldReasons = Array.isArray(oldExam.itemReasons) ? oldExam.itemReasons : [];
+                    const oldByItem = {};
+                    oldReasons.forEach(x => { if (x && x.item) oldByItem[sdexNorm(x.item)] = x; });
+                    const merged = sdexMergeItemReasons(oldReasons, incoming);
+                    let reasonsChanged = !sameJson(oldReasons, merged);
+                    incoming.forEach(nr => {
+                        const prev = oldByItem[sdexNorm(nr.item)];
+                        if (!prev) {
+                            examChanges.push({ key: `오답 사유 ${nr.item}`, from: '(없음)', to: sdexTrunc(nr.reason, 160) });
+                        } else if (sdexStr(prev.reason) !== sdexStr(nr.reason) || (nr.markEvidence != null && sdexStr(prev.markEvidence) !== sdexStr(nr.markEvidence))) {
+                            examChanges.push({ key: `오답 사유 ${nr.item}`, from: sdexTrunc(prev.reason, 160) || '(없음)', to: sdexTrunc(nr.reason, 160) });
+                        }
+                    });
+                    if (reasonsChanged) {
+                        newExam.itemReasons = merged;
+                        changedExamFields.push('itemReasons');
+                    }
+                }
+
+                if (!changedExamFields.length && !memoChanged) return sdexResult('invalid', { message: '현재 DB 값과 같아 바뀌는 내용이 없습니다.' });
+                const displayFields = [
+                    { key: '학생', value: `${st.name || '-'} (${st.gradeLabel || st.grade || '-'})` },
+                    { key: '회차', value: `${oldExam.title || '-'} · ${sdexPatternExamTypeLabel(oldExam.examType)}` },
+                    { key: '현재 점수', value: oldExam.score != null ? `${oldExam.score}점` : '-' },
+                    { key: '현재 등급', value: oldExam.examGrade != null ? `${oldExam.examGrade}등급` : '-' },
+                    { key: '현재 오답', value: sdexPatternNumList(oldExam.wrongNumbers) || '(없음)' },
+                    { key: '오답 사유', value: Array.isArray(oldExam.itemReasons) && oldExam.itemReasons.length ? `${oldExam.itemReasons.length}건` : '(없음)' },
+                    { key: '문서 ID', value: sdexStr(st._id) || '-' }
+                ];
                 return sdexResult('ok', {
-                    target: { mode: 'update_memo', docId: st._id, memoType: isSchool ? 'school' : 'mock', newMock, newSchool, curMock, curSchool, name: st.name, gradeLabel: st.gradeLabel || st.grade || '' },
-                    display: { title: `${st.name || '학생'} (${st.gradeLabel || st.grade || '-'}) · ${typeLabel}`, fields: sdexPatternFields(st) },
-                    changes: [{ key: typeLabel, from: sdexTrunc(isSchool ? curSchool : curMock, 120) || '(없음)', to: sdexTrunc(isSchool ? newSchool : newMock, 120) || '(없음)' }]
+                    target: {
+                        mode: 'update_exam', docId: st._id, name: st.name, gradeLabel: st.gradeLabel || st.grade || '',
+                        examIndex: hit.i, examId: oldExam.id != null ? oldExam.id : '', examTitle: oldExam.title || '',
+                        oldExam, newExam, changedExamFields,
+                        memoChanged, memoType: isSchool ? 'school' : 'mock', newMock, newSchool, curMock, curSchool
+                    },
+                    display: { title: `${st.name || '학생'} (${st.gradeLabel || st.grade || '-'}) · ${oldExam.title || '회차'} 수정`, fields: displayFields },
+                    changes: examChanges.concat(memoChanges)
                 });
             }
+
             if (action.op === 'delete') {
                 const scopeRaw = sdexNorm(sdexPick(payload, ['deleteScope', 'scope']) || sdexPick(match, ['deleteScope', 'scope']));
                 if (/student|학생/.test(scopeRaw)) {
@@ -2831,7 +3050,7 @@
                     warning: '삭제 후 누적 처방전 메모는 자동으로 다시 계산되지 않습니다.'
                 });
             }
-            return sdexResult('invalid', { message: '패턴/오답은 메모 수정과 회차·학생 삭제만 지원합니다.' });
+            return sdexResult('invalid', { message: '패턴/오답은 회차·메모 수정과 회차·학생 삭제만 지원합니다.' });
         }
         async function sdexExecPattern(action, card) {
             const fs = firestoreMod;
@@ -2841,6 +3060,55 @@
             if (!snap.exists()) throw Object.assign(new Error('실행 직전 다시 읽었을 때 학생 문서가 DB에 없습니다.'), { code: 'NOT_FOUND' });
             const st = snap.data() || {};
             const mode = card.target.mode;
+            if (mode === 'update_exam') {
+                const exams = Array.isArray(st.exams) ? st.exams : [];
+                const examMatchAt = e => e && ((card.target.examId == null || card.target.examId === '') || Number(e.id) === Number(card.target.examId)) && sdexNorm(e.title) === sdexNorm(card.target.examTitle);
+                let idx = card.target.examIndex;
+                if (!(idx >= 0 && idx < exams.length && examMatchAt(exams[idx]))) idx = exams.findIndex(examMatchAt);
+                if (idx < 0) throw Object.assign(new Error('실행 직전 다시 읽었을 때 수정할 회차가 보이지 않습니다. 이미 바뀌었을 수 있습니다.'), { code: 'NOT_FOUND' });
+                const sameJson = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+                const staleField = (card.target.changedExamFields || []).find(f => !sameJson(exams[idx][f], card.target.oldExam ? card.target.oldExam[f] : undefined));
+                if (staleField) throw Object.assign(new Error('실행 직전 다시 읽었을 때 회차 값이 미리보기와 달라졌습니다. 다시 요청해 주세요.'), { code: 'STALE' });
+                const newExams = exams.slice();
+                newExams[idx] = card.target.newExam;
+                const patch = { exams: newExams };
+                if (card.target.memoChanged) {
+                    patch.mockMemo = card.target.newMock || '';
+                    patch.schoolMemo = card.target.newSchool || '';
+                    patch.memo = [card.target.newMock, card.target.newSchool].filter(Boolean).join('\n\n');
+                }
+                await fs.setDoc(ref, patch, { merge: true });
+                const back = await fs.getDoc(ref);
+                const after = back.exists() ? (back.data() || {}) : {};
+                const afterExams = Array.isArray(after.exams) ? after.exams : [];
+                const afterExam = afterExams.find(examMatchAt);
+                if (!afterExam) throw Object.assign(new Error('회차 수정 후 다시 읽었을 때 회차를 찾지 못했습니다.'), { code: 'VERIFY_FAILED' });
+                const fieldLabels = { score: '점수', wrongNumbers: '오답 번호', examGrade: '등급', itemReasons: '오답 사유' };
+                (card.target.changedExamFields || []).forEach(f => {
+                    if (!sameJson(afterExam[f], card.target.newExam[f])) {
+                        throw Object.assign(new Error(`회차 ${fieldLabels[f] || f} 수정 후 다시 읽었을 때 값이 반영되지 않았습니다.`), { code: 'VERIFY_FAILED' });
+                    }
+                });
+                if (card.target.memoChanged && (sdexStr(after.mockMemo) !== sdexStr(card.target.newMock) || sdexStr(after.schoolMemo) !== sdexStr(card.target.newSchool))) {
+                    throw Object.assign(new Error('메모 수정 후 다시 읽었을 때 값이 반영되지 않았습니다.'), { code: 'VERIFY_FAILED' });
+                }
+                const changedNames = (card.target.changedExamFields || []).map(f => fieldLabels[f] || f);
+                if (card.target.memoChanged) changedNames.push('메모');
+                return {
+                    action: 'UPDATED', recordId: card.target.docId,
+                    title: `패턴 회차 수정 — ${st.name || '학생'} (${st.gradeLabel || st.grade || '-'}) · ${afterExam.title || '회차'}`,
+                    summary: `${st.name || '학생'} 학생의 '${afterExam.title || '회차'}' 회차에서 ${changedNames.join(', ')}을(를) 수정했습니다.`,
+                    details: [
+                        `· 학생: ${st.name || '-'} (${st.gradeLabel || st.grade || '-'})`,
+                        `· 회차: ${afterExam.title || '-'} (${sdexPatternExamTypeLabel(afterExam.examType)})`,
+                        `· 점수: ${afterExam.score != null ? afterExam.score + '점' : '-'}${afterExam.examGrade != null ? ' · ' + afterExam.examGrade + '등급' : ''}`,
+                        `· 오답 번호: ${sdexPatternNumList(afterExam.wrongNumbers) || '(없음)'}`,
+                        `· 오답 사유: ${Array.isArray(afterExam.itemReasons) && afterExam.itemReasons.length ? afterExam.itemReasons.map(x => `${x.item} ${sdexTrunc(x.reason, 60)}`).join(' / ') : '(없음)'}`,
+                        `· 수정 항목: ${changedNames.join(', ')}`
+                    ].join('\n'),
+                    meta: [{ key: '학생', value: st.name || '-' }, { key: '회차', value: afterExam.title || '-' }, { key: '수정 항목', value: changedNames.join(', ') }]
+                };
+            }
             if (mode === 'update_memo') {
                 const memo = [card.target.newMock, card.target.newSchool].filter(Boolean).join('\n\n');
                 await fs.setDoc(ref, { mockMemo: card.target.newMock || '', schoolMemo: card.target.newSchool || '', memo }, { merge: true });
@@ -3505,6 +3773,7 @@
             '미설정 · 눌러서 키 입력': 'Not set · tap to enter key',
             'Gemini API 키': 'Gemini API Key',
             '(이 브라우저에만 저장 · 코드에 기록되지 않습니다)': '(Saved only in this browser · never written into code)',
+            '기본으로 공용 보안 프록시에 연결되어 있어 API 키 없이 바로 사용할 수 있습니다. 키를 비워 두고 [저장]하면 공용 프록시로 연결되고, 내 Gemini API 키를 입력하면 이 브라우저에서 그 키로 직접 연결합니다.': 'Connected to the public secure proxy by default, so it works without an API key. Leave the key blank and press Save to use the public proxy, or enter your own Gemini API key to call Gemini directly from this browser.',
             '저장': 'Save',
             '모델명': 'Model',
             'lite(빠름)': 'lite (fast)',
@@ -5650,6 +5919,9 @@
         const LEO_NOTES_STORAGE_KEY = 'sea_leo_secretary_notes_v1';
         const LEO_AI_DEFAULT_MODEL = 'gemini-3.5-flash-lite';
         const LEO_AI_HELIUM_MODEL = 'gemini-helium';
+        // 공용 보안 프록시(Cloudflare Worker sea-gemini-proxy) — API 키 없이 레오·임원회의가 바로 동작하는 기본 연결
+        const DEFAULT_GEMINI_PROXY_URL = 'https://sea-gemini-proxy.realtorgi.workers.dev';
+        const LEO_PROXY_ALLOWED_MODELS = ['gemini-helium', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-pro'];
         const LEO_AI_TIMEOUT_MS = 20000;
         const LEO_SECRETARY_AVATAR = 'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?auto=format&fit=crop&q=80&w=200';
         const LEO_ALLOWED_ACTION_TYPES = ['add_report', 'add_secretary_note', 'dept_action'];
@@ -5757,8 +6029,13 @@
             const ownProxy = String(own.proxyUrl || '').trim();
             const hasOwn = Boolean(ownKey || ownProxy);
             const fromShared = !hasOwn && !!shared;
-            const geminiApiKey = ownKey || (fromShared ? String(shared.geminiApiKey || '').trim() : '');
-            const proxyUrl = ownProxy || (fromShared ? String(shared.proxyUrl || '').trim() : '');
+            const sharedKey = fromShared ? String(shared.geminiApiKey || '').trim() : '';
+            const sharedProxy = fromShared ? String(shared.proxyUrl || '').trim() : '';
+            const hasShared = Boolean(sharedKey || sharedProxy);
+            const geminiApiKey = ownKey || sharedKey;
+            // 내 키(또는 공용 설정의 키)가 있으면 기존처럼 Gemini로 직접 호출하고,
+            // 아무 키도 없으면 공용 보안 프록시(sea-gemini-proxy)를 기본값으로 사용한다.
+            const proxyUrl = ownProxy || sharedProxy || (geminiApiKey ? '' : DEFAULT_GEMINI_PROXY_URL);
             const adminToken = String(own.adminToken || (fromShared ? shared.adminToken : '') || '').trim();
             const sharedModel = fromShared ? String(shared.model || '').trim() : '';
             const ownModel = String(own.model || '').trim();
@@ -5769,7 +6046,7 @@
                 model,
                 proxyUrl,
                 adminToken,
-                source: hasOwn ? 'own' : (fromShared ? 'shared' : 'none')
+                source: hasOwn ? 'own' : (hasShared ? 'shared' : 'default')
             };
         }
 
@@ -5782,9 +6059,11 @@
                 stateEl.innerText = leoT('미설정 · 눌러서 키 입력', 'Not set · tap to enter key');
                 return;
             }
-            const via = s.source === 'shared'
-                ? leoT('공용 설정에서 자동 연결', 'Auto-connected from shared settings')
-                : (s.proxyUrl ? leoT('프록시 연결', 'Proxy connected') : leoT('저장됨', 'Saved'));
+            const via = s.proxyUrl === DEFAULT_GEMINI_PROXY_URL
+                ? leoT('공용 보안 프록시 연결됨', 'Public secure proxy connected')
+                : (s.source === 'shared'
+                    ? leoT('공용 설정에서 자동 연결', 'Auto-connected from shared settings')
+                    : (s.proxyUrl ? leoT('프록시 연결', 'Proxy connected') : leoT('저장됨', 'Saved')));
             stateEl.className = 'ml-1 font-normal text-emerald-500';
             stateEl.innerText = `✅ ${via} · ${s.model}`;
         }
@@ -5819,25 +6098,22 @@
             const modelEl = document.getElementById('leo-chat-model');
             const geminiApiKey = keyEl ? keyEl.value.trim() : '';
             const model = (modelEl ? modelEl.value.trim() : '') || LEO_AI_DEFAULT_MODEL;
-            if (!geminiApiKey) {
-                if (notify) {
-                    setLeoAiSettingsPanel(true);
-                    showLeoChatNotice(leoT('🔑 Gemini API 키를 입력해 주세요.', '🔑 Please enter your Gemini API key.'), 'amber');
-                }
-                return false;
-            }
-            if (geminiApiKey.length < 10) {
+            if (geminiApiKey && geminiApiKey.length < 10) {
                 showLeoChatNotice(leoT('🔑 Gemini API 키가 너무 짧습니다. 전체 키를 그대로 붙여넣어 주세요.', '🔑 The Gemini API key is too short. Please paste the full key.'), 'amber');
                 return false;
             }
             try {
+                // 키를 비워 두면 공용 보안 프록시(기본값)로 연결합니다.
                 localStorage.setItem(LEO_AI_SETTINGS_KEY, JSON.stringify({ geminiApiKey, model }));
             } catch (e) {
                 showLeoChatNotice(leoT('⚠️ 브라우저 저장소(localStorage)에 저장하지 못했습니다.', '⚠️ Could not save to browser storage (localStorage).'), 'rose');
                 return false;
             }
             applyLeoAiSettingsToUi();
-            if (notify) showLeoChatNotice(leoT(`🔑 Gemini API 설정을 이 브라우저에 저장했습니다. (모델: ${model})`, `🔑 Gemini API settings saved in this browser. (Model: ${model})`), 'amber');
+            if (notify) {
+                if (geminiApiKey) showLeoChatNotice(leoT(`🔑 Gemini API 설정을 이 브라우저에 저장했습니다. (내 키 직접 연결 · 모델: ${model})`, `🔑 Gemini API settings saved in this browser. (Own key · Model: ${model})`), 'amber');
+                else showLeoChatNotice(leoT(`✅ 공용 보안 프록시로 연결했습니다. (모델: ${model})`, `✅ Connected through the public secure proxy. (Model: ${model})`), 'amber');
+            }
             return true;
         }
 
@@ -5848,9 +6124,7 @@
         function setLeoAiModelQuick(kind) {
             const modelEl = document.getElementById('leo-chat-model');
             if (modelEl) modelEl.value = kind === 'helium' ? LEO_AI_HELIUM_MODEL : LEO_AI_DEFAULT_MODEL;
-            const keyEl = document.getElementById('leo-chat-api-key');
-            const key = keyEl ? keyEl.value.trim() : '';
-            if (key) persistLeoSettingsFields(false);
+            try { persistLeoSettingsFields(false); } catch (e) {}
             updateLeoAiSettingsState();
             try { showToast(kind === 'helium' ? leoT('모델: helium(정밀) 선택', 'Model: helium (precise) selected') : leoT('모델: lite(빠름) 선택', 'Model: lite (fast) selected')); } catch (e) {}
         }
@@ -5929,7 +6203,8 @@
                 err.status = status;
                 err.attempts = attemptCount;
                 err.code = 'LEO_HTTP_' + status;
-                if (status === 401) err.userMessage = leoT('🔑 Gemini API 키 인증에 실패했습니다(401). 설정에서 키를 다시 확인해 주세요.', '🔑 Gemini API key authentication failed (401). Please check the key in Settings.');
+                if (status === 400 && /INVALID_MODEL|허용되지 않은 모델|Unsupported model/i.test(String((data && data.error && data.error.message) || ''))) err.userMessage = leoT('🤖 이 모델명은 공용 프록시에서 허용되지 않습니다(400). 설정에서 lite(빠름) 또는 helium(정밀)을 선택해 주세요.', '🤖 This model is not allowed by the proxy (400). Please select lite (fast) or helium (precise) in Settings.');
+                else if (status === 401) err.userMessage = leoT('🔑 Gemini API 키 인증에 실패했습니다(401). 설정에서 키를 다시 확인해 주세요.', '🔑 Gemini API key authentication failed (401). Please check the key in Settings.');
                 else if (status === 403) err.userMessage = leoT('🔑 Gemini API 키 권한이 없습니다(403). 키 권한을 확인해 주세요.', '🔑 The Gemini API key has no permission (403). Please check the key permissions.');
                 else if (status === 404) err.userMessage = leoT(`🤖 모델명 "${model}"을(를) 찾을 수 없습니다(404). 설정에서 lite(빠름) 버튼으로 다시 선택해 주세요.`, `🤖 Model "${model}" was not found (404). Please select lite (fast) again in Settings.`);
                 else if (status === 429) err.userMessage = leoT('⏳ Gemini 무료 호출 한도를 넘었습니다(429 · 자동 재시도 2회 후에도 실패). 1분 정도 뒤에 다시 말씀해 주세요.', '⏳ Gemini free-tier rate limit reached (429 · still failing after 2 automatic retries). Please speak again in about a minute.');
@@ -5987,24 +6262,33 @@
             const resEl = document.getElementById('leo-chat-connection-result');
             const keyEl = document.getElementById('leo-chat-api-key');
             const modelEl = document.getElementById('leo-chat-model');
-            const geminiApiKey = keyEl ? keyEl.value.trim() : '';
+            const typedKey = keyEl ? keyEl.value.trim() : '';
             const model = (modelEl ? modelEl.value.trim() : '') || LEO_AI_DEFAULT_MODEL;
-            if (!geminiApiKey) {
+            if (typedKey && typedKey.length < 10) {
                 if (resEl) {
                     resEl.className = 'text-[11px] font-bold text-amber-500';
-                    resEl.innerText = leoT('🔑 Gemini API 키를 먼저 입력해 주세요', '🔑 Please enter your Gemini API key first');
+                    resEl.innerText = leoT('🔑 Gemini API 키가 너무 짧습니다. 전체 키를 그대로 붙여넣어 주세요.', '🔑 The Gemini API key is too short. Please paste the full key.');
                 }
                 setLeoAiSettingsPanel(true);
                 return;
             }
-            try { localStorage.setItem(LEO_AI_SETTINGS_KEY, JSON.stringify({ geminiApiKey, model })); } catch (e) {}
+            try { localStorage.setItem(LEO_AI_SETTINGS_KEY, JSON.stringify({ geminiApiKey: typedKey, model })); } catch (e) {}
             applyLeoAiSettingsToUi();
+            const settings = loadLeoAiSettings();
+            const usingProxy = leoAiModeOf(settings) === 'proxy';
+            if (usingProxy && !LEO_PROXY_ALLOWED_MODELS.includes(model)) {
+                if (resEl) {
+                    resEl.className = 'text-[11px] font-bold text-rose-500';
+                    resEl.innerText = '❌ ' + leoT(`공용 프록시에서 허용되지 않는 모델명입니다: ${model} (허용: ${LEO_PROXY_ALLOWED_MODELS.join(', ')})`, `Model not allowed by the proxy: ${model} (allowed: ${LEO_PROXY_ALLOWED_MODELS.join(', ')})`);
+                }
+                return;
+            }
             if (resEl) {
                 resEl.className = 'text-[11px] font-bold text-slate-400';
                 resEl.innerText = leoT('⏳ 연결 테스트 중...', '⏳ Testing connection...');
             }
             try {
-                const data = await leoGeminiRequest({ geminiApiKey, model, proxyUrl: '', adminToken: '' }, {
+                const data = await leoGeminiRequest(settings, {
                     contents: [{ role: 'user', parts: [{ text: 'This is a connection test. Reply with only one line of JSON in the form {"reply":"OK","action":null}.' }] }],
                     generationConfig: { temperature: 0, responseMimeType: 'application/json' }
                 }, LEO_AI_TIMEOUT_MS);
@@ -6012,7 +6296,8 @@
                 if (!text) throw new Error('empty');
                 if (resEl) {
                     resEl.className = 'text-[11px] font-bold text-emerald-500';
-                    resEl.innerText = `✅ ${leoT('연결 성공', 'Connection OK')} · ${model}`;
+                    const via = usingProxy && settings.proxyUrl === DEFAULT_GEMINI_PROXY_URL ? leoT('공용 보안 프록시', 'Public secure proxy') : (usingProxy ? leoT('프록시', 'Proxy') : leoT('내 API 키', 'Own key'));
+                    resEl.innerText = `✅ ${leoT('연결 성공', 'Connection OK')} · ${via} · ${model}`;
                 }
             } catch (err) {
                 if (resEl) {
@@ -6200,7 +6485,9 @@
                     '- timetable: op delete/update -> match {"name":"class name","day":"화 (optional)","start":"HH:MM (optional)"} or {"docId":"..."}; update payload contains only the fields to change: {"name","day","start","end","note","color"}',
                     '- homework: middle/high school op update -> match {"grade":"중2","name":"student","date":"YYYY-MM-DD" or "satKey":"YYYY-MM-DD","subject":"Reading|Listening|Grammar|Voca|Etc"} + payload {"done":true/false,"text":"homework text (optional)"}; elementary (초5/초6) op update -> match {"grade":"초6","name":"student","satKey" or "date":"...","day":"토|일|월|화|수|목|금","item":"part of the item text (optional)","itemIndex":0 (optional)} + payload {"done":true/false}; delete one assignment item -> op delete -> match {"grade":"초6","date" or "satKey":"...","day":"토","item":"part of the item text"}',
                     '- classschedule (class progress): op delete/update -> match {"division":"middle|high","className":"class","subject":"subject","date":"YYYY-MM-DD (optional)","progress":"part of progress text (optional)"} or {"logId":"..."}; update payload contains only the fields to change: {"progress":"...","homework":"...","date":"...","subject":"...","className":"..."}',
-                    '- pattern (error analytics): op update (edit memo) -> match {"student":"name","grade":"고2 (optional)"} + payload {"memoType":"mock|school","text":"full new memo"}; op delete (delete one exam session) -> match {"student":"name","examTitle":"session title"} + payload {"deleteScope":"exam"}; op delete (delete the whole student record) -> match {"student":"name","grade":"고2"} + payload {"deleteScope":"student"}',
+                    '- pattern (error analytics): op update (exam score/wrong numbers/grade/reasons or memo) -> match {"student":"name","grade":"고2 (optional)","examTitle":"exam session title"} + payload with ONLY the fields to change: {"score":88,"wrongNumbers":[12,18],"examGrade":2,"itemReasons":[{"item":"12번","reason":"..."}] or {"12":"..."},"mockMemo":"...","schoolMemo":"..."} (itemReasons merges per item number and keeps the other items; full memo replacement also accepts {"memoType":"mock|school","text":"full new memo"}); op delete (delete one exam session) -> match {"student":"name","examTitle":"session title"} + payload {"deleteScope":"exam"}; op delete (delete the whole student record) -> match {"student":"name","grade":"고2"} + payload {"deleteScope":"student"}',
+                    'Example: "Fix Suhyeon\'s 2026 fall final wrong numbers to 12 and 18" -> dept_action {"dept":"pattern","op":"update","targetLabel":"Suhyeon 2026 fall final","match":{"student":"수현","examTitle":"2026년 2학기 기말고사"},"payload":{"wrongNumbers":[12,18]},"summary":"Fix wrong numbers for Suhyeon 2026 fall final"}. The examTitle must be the exact session title shown in the live DB.',
+                    'Safety rule for pattern exam edits: NEVER invent question numbers, scores, grades, or reasons the Director did not state. If the Director did not say which numbers (or which score/grade), do not guess — ask which numbers in reply with action null, or file an add_report to the responsible department instead. Change ONLY the fields the Director mentioned and leave every other field of the exam untouched.',
                     '- modified (variant jobs): op update (approve and save to archive) -> match {"area":"variant_job"} + payload {"status":"APPROVED_DEPLOYED"}; op delete (archive item) -> match {"area":"variant_archive","jobId":"..." or "school":"...","term":"..."}; op delete (mirror job) -> match {"area":"variant_job"}',
                     '- If a target could match more than one record, add distinguishing details (date, time, subject) to match. Never create dept_action for payroll, waitinglist, review, teachers, wronganswernote, payments, settings changes, or external sending: for those, either register an add_report review request to the responsible department or say direct confirmation is needed.',
                     'Respond with exactly one JSON object: {"reply":"...","action":null or the action object above}',
@@ -6225,7 +6512,9 @@
                 '- timetable(시간표): op delete/update → match {"name":"반 이름","day":"화(선택)","start":"HH:MM(선택)"} 또는 {"docId":"..."}; update payload는 바꿀 값만 {"name","day","start","end","note","color"}',
                 '- homework(숙제): 중·고등부 op update → match {"grade":"중2","name":"학생명","date":"YYYY-MM-DD" 또는 "satKey":"YYYY-MM-DD","subject":"Reading|Listening|Grammar|Voca|Etc"} + payload {"done":true/false,"text":"숙제 내용(선택)"}; 초등부(초5·초6) op update → match {"grade":"초6","name":"학생명","satKey 또는 date":"...","day":"토|일|월|화|수|목|금","item":"숙제 항목 일부(선택)","itemIndex":0(선택)} + payload {"done":true/false}; 과제 항목 삭제 → op delete → match {"grade":"초6","date 또는 satKey":"...","day":"토","item":"삭제할 항목 일부"}',
                 '- classschedule(수업 일정/진도): op delete/update → match {"division":"middle|high","className":"반","subject":"과목","date":"YYYY-MM-DD(선택)","progress":"진도 일부(선택)"} 또는 {"logId":"..."}; update payload는 바꿀 값만 {"progress":"...","homework":"...","date":"...","subject":"...","className":"..."}',
-                '- pattern(패턴/오답): op update(메모 수정) → match {"student":"학생명","grade":"고2(선택)"} + payload {"memoType":"mock|school","text":"새 메모 전체"}; op delete(회차 삭제) → match {"student":"학생명","examTitle":"회차명"} + payload {"deleteScope":"exam"}; op delete(학생 전체 삭제) → match {"student":"학생명","grade":"고2"} + payload {"deleteScope":"student"}',
+                '- pattern(패턴/오답): op update(회차 점수·오답 번호·등급·오답 사유 또는 메모 수정) → match {"student":"학생명","grade":"고2(선택)","examTitle":"회차명"} + payload는 바꿀 값만 {"score":88,"wrongNumbers":[12,18],"examGrade":2,"itemReasons":[{"item":"12번","reason":"..."}] 또는 {"12":"..."},"mockMemo":"...","schoolMemo":"..."} (itemReasons는 문항 번호별로 병합되고 다른 문항 사유는 보존됨; 메모 전체 교체는 기존처럼 {"memoType":"mock|school","text":"새 메모 전체"}도 가능); op delete(회차 삭제) → match {"student":"학생명","examTitle":"회차명"} + payload {"deleteScope":"exam"}; op delete(학생 전체 삭제) → match {"student":"학생명","grade":"고2"} + payload {"deleteScope":"student"}',
+                '예시: "수현 2026년 2학기 기말 오답 12, 18번으로 고쳐" → dept_action {"dept":"pattern","op":"update","targetLabel":"수현 2026년 2학기 기말고사","match":{"student":"수현","examTitle":"2026년 2학기 기말고사"},"payload":{"wrongNumbers":[12,18]},"summary":"수현 2026년 2학기 기말 오답 번호 수정"}. examTitle은 실시간 DB에 보이는 회차명 그대로 넣는다.',
+                '회차 수정 안전 규칙: 원장님이 말하지 않은 문항 번호·점수·등급·사유는 절대 지어내지 않는다. 몇 번 오답인지(또는 몇 점·몇 등급인지) 명시하지 않았으면 추측하지 말고, reply에서 몇 번인지 되묻거나(action은 null) 해당 부서 add_report로 넘긴다. 원장님이 말한 필드만 바꾸고 나머지 필드는 그대로 둔다.',
                 '- modified(변형문제): op update(승인·보관함 저장) → match {"area":"variant_job"} + payload {"status":"APPROVED_DEPLOYED"}; op delete(보관함 항목 삭제) → match {"area":"variant_archive","jobId":"..." 또는 "school":"...","term":"..."}; op delete(미러 작업 삭제) → match {"area":"variant_job"}',
                 '- 대상이 두 건 이상 겹칠 수 있으면 match에 날짜·시간·과목 등 구분 정보를 더 넣는다. 급여(payroll)·입학대기(waitinglist)·리뷰(review)·선생님(teachers)·오답노트(wronganswernote)와 결제·설정 변경·외부 전송은 dept_action으로 만들지 말고, 해당 부서 add_report로 검토 요청을 남기거나 직접 확인이 필요하다고 답한다.',
                 '응답은 반드시 JSON 객체 하나만 출력한다: {"reply":"...","action":null 또는 위 action 객체}',
