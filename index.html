@@ -98,7 +98,7 @@
     </style>
 </head>
 <body class="bg-slate-100 dark:bg-[#0B111E] text-slate-800 dark:text-slate-200 flex flex-col h-screen overflow-hidden transition-colors duration-200">
-    <!-- 전체 화면 진입 잠금 게이트 (비밀번호: 1234) -->
+    <!-- 전체 화면 진입 잠금 게이트 (비밀번호: 1206) -->
     <div id="portal-lock-screen" class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/95 backdrop-blur-md">
         <div id="portal-lock-card" class="w-full max-w-sm bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-700/80 rounded-3xl p-7 shadow-2xl text-center space-y-5">
             <div class="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-lg tracking-tighter mx-auto shadow-lg shadow-indigo-600/30">
@@ -257,7 +257,7 @@
                 <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">🔐 원장님 보안 인증</h3>
                 <button onclick="closeAuthModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-xl">&times;</button>
             </div>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">학생 노출 보호를 위해 원장님 비밀번호를 입력해주세요. (기본값: 1234)</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">학생 노출 보호를 위해 원장님 비밀번호를 입력해주세요. (기본값: 1206)</p>
             <input type="password" id="auth-password-input" placeholder="비밀번호 입력" class="w-full bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 p-3 rounded-xl text-sm text-center font-bold tracking-widest mb-3" onkeydown="if(event.key==='Enter') verifyAuthPassword()">
             <div class="flex space-x-2">
                 <button onclick="closeAuthModal()" class="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-semibold">취소</button>
@@ -1793,7 +1793,7 @@
         });
 
         const DEFAULT_CEO_FILE = CEO_GITHUB_PHOTO_URL;
-        const PORTAL_ACCESS_PIN = "1234";
+        const PORTAL_ACCESS_PIN = "1206";
         let isPortalUnlocked = false;
         let currentReportViewMode = 'pending';
 
@@ -2049,7 +2049,7 @@
             '강제 다크 반전: OFF': 'Force dark invert: OFF',
             '강제 다크 반전: ON': 'Force dark invert: ON',
             '🔐 원장님 보안 인증': '🔐 Director Security Check',
-            '학생 노출 보호를 위해 원장님 비밀번호를 입력해주세요. (기본값: 1234)': 'Enter the director password to protect student information. (Default: 1234)',
+            '학생 노출 보호를 위해 원장님 비밀번호를 입력해주세요. (기본값: 1206)': 'Enter the director password to protect student information. (Default: 1206)',
             '취소': 'Cancel',
             '인증하기': 'Verify',
             '전담 비서 레오 (여성) · 시크릿 브리핑 노트': 'Executive Secretary Leo (Female) · Secret Briefing Notes',
@@ -2638,7 +2638,7 @@
         function requestSecretaryAuth() { authPurpose = 'SECRETARY'; openAuthModal(); }
         function requestReportAuth() { authPurpose = 'REPORT_ALL'; pendingDeptId = 'ALL'; openAuthModal(); }
         function requestDeptReportAuth(deptId) { authPurpose = 'REPORT_DEPT'; pendingDeptId = deptId; openAuthModal(); }
-        function getStoredCeoPassword() { return '1234'; }
+        function getStoredCeoPassword() { return '1206'; }
 
         function openAuthModal() {
             const input = document.getElementById('auth-password-input');
