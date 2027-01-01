@@ -162,6 +162,11 @@
                 <span class="hidden lg:inline">비서 노트</span>
             </button>
 
+            <button onclick="openVariantArchiveModal()" title="승인된 학교·학년별 변형문제 보관함" class="flex items-center space-x-1 text-xs bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 px-2.5 py-1.5 rounded-lg font-bold border border-emerald-200 dark:border-emerald-700/60 transition shrink-0">
+                <span>📁</span>
+                <span class="hidden lg:inline">변형문제 보관함</span>
+            </button>
+
             <button onclick="openMorningMeetingModal()" title="아침 09:00 매니저 음성 임원 회의실" class="flex items-center space-x-1 text-xs bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/70 text-amber-700 dark:text-amber-300 px-2.5 py-1.5 rounded-lg font-bold border border-amber-200 dark:border-amber-700/60 transition shrink-0">
                 <span>🎙️</span>
                 <span class="hidden sm:inline">09:00 임원회의</span>
@@ -297,12 +302,12 @@
             </div>
 
             <div class="p-6 overflow-y-auto space-y-5 flex-1 text-xs">
-                <!-- AI 자동화 2단계 승인 통합 현황 (수지 · 레오 · 알렉스) -->
+                <!-- AI 자동화 파이프라인 통합 브리핑 (레오 1회 승인 완료 · 읽기 전용 현황) -->
                 <div id="meeting-pipeline-card" class="rounded-2xl border border-indigo-200 dark:border-indigo-700/60 bg-indigo-50/70 dark:bg-indigo-950/30 p-4 space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">🎯 AI 자동화 파이프라인 통합 현황 <span class="text-indigo-600 dark:text-indigo-300">(클릭 2회 승인 게이트)</span></h4>
-                            <p class="text-[11px] text-slate-500 dark:text-slate-400">수지(변형문제) → 레오(1차 승인) → 알렉스(오답 분석·리포트 잠금) → 원장님 최종 승인 (2차)</p>
+                            <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">🎯 AI 자동화 파이프라인 브리핑 <span class="text-indigo-600 dark:text-indigo-300">(레오 1회 승인으로 완료)</span></h4>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400">수지(변형문제 생성) → 레오(미리보기 &amp; 승인 · 보관함 저장) → 임원회의는 결과 브리핑만 확인합니다.</p>
                         </div>
                         <button type="button" id="meeting-pipeline-refresh-btn" onclick="refreshSeaPipelineState(true)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">🔄 새로고침</button>
                     </div>
@@ -310,8 +315,8 @@
                     <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <span id="meeting-pipeline-summary" class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">미러 DB 상태 확인 중...</span>
                         <div class="flex items-center gap-2 flex-wrap">
-                            <button type="button" id="meeting-approve-stage1-btn" onclick="approveSeaStage1()" class="hidden px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold shadow-sm">🔓 승인 (1차) · 교재 배포</button>
-                            <button type="button" id="meeting-approve-stage2-btn" onclick="approveSeaStage2()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold shadow-sm disabled:opacity-40">✅ 최종 승인 (2차) · 리포트 발송</button>
+                            <button type="button" id="meeting-preview-btn" onclick="openVariantPreviewModal()" class="hidden px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 text-[11px] font-bold hover:bg-slate-100">👁 문제 미리보기</button>
+                            <button type="button" onclick="openVariantArchiveModal()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold shadow-sm">📁 승인 변형문제 보관함</button>
                         </div>
                     </div>
                 </div>
@@ -341,6 +346,52 @@
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- 모달: 변형문제 미리보기 (승인 전 직접 검토 + 복사/PDF/승인) -->
+    <div id="variant-preview-modal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-xs">
+        <div class="bg-white dark:bg-[#131C31] text-slate-800 dark:text-slate-200 rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+            <div class="px-5 py-4 bg-slate-50 dark:bg-[#19243D] border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <h3 id="variant-preview-title" class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">변형문제 미리보기</h3>
+                    <p id="variant-preview-subtitle" class="text-[11px] text-slate-500 dark:text-slate-400 truncate"></p>
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+                    <button type="button" id="variant-preview-toggle-ans" onclick="toggleVariantPreviewAnswers()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-[11px] font-bold text-slate-800 dark:text-slate-100">정답·해설 보기</button>
+                    <button type="button" onclick="copyCurrentPreviewVariants()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">전체 복사</button>
+                    <button type="button" onclick="printCurrentPreviewVariants()" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold">2단 PDF 출력</button>
+                    <button type="button" id="variant-preview-approve-btn" onclick="approveSeaStage1FromPreview()" class="hidden px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold">🔓 승인 · 보관함 저장</button>
+                    <button type="button" onclick="closeVariantPreviewModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-xl px-1.5">&times;</button>
+                </div>
+            </div>
+            <div id="variant-preview-body" class="p-5 overflow-y-auto space-y-3 flex-1 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- 모달: 승인된 변형문제 보관함 (학교별 · 학년별 폴더) -->
+    <div id="variant-archive-modal" class="hidden fixed inset-0 z-[55] flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-xs">
+        <div class="bg-white dark:bg-[#131C31] text-slate-800 dark:text-slate-200 rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+            <div class="px-5 py-4 bg-slate-50 dark:bg-[#19243D] border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h3 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">📁 승인 변형문제 보관함 <span class="text-emerald-600 dark:text-emerald-400">(학교별 · 학년별 폴더)</span></h3>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">레오 승인 시 자동으로 학교·학년 폴더에 저장됩니다. modified로 돌아가지 않고 바로 열람·복사·PDF 출력하세요.</p>
+                </div>
+                <button type="button" onclick="closeVariantArchiveModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-xl px-1.5">&times;</button>
+            </div>
+            <div class="px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] flex flex-wrap items-center gap-2 text-xs">
+                <select id="archive-school-filter" onchange="renderVariantArchiveModal()" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 font-bold">
+                    <option value="__ALL__">전체 학교</option>
+                </select>
+                <select id="archive-grade-filter" onchange="renderVariantArchiveModal()" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 font-bold">
+                    <option value="__ALL__">전체 학년</option>
+                    <option value="1학년">1학년</option>
+                    <option value="2학년">2학년</option>
+                    <option value="3학년">3학년</option>
+                </select>
+                <span id="archive-count-label" class="ml-auto text-[11px] font-bold text-slate-500 dark:text-slate-400">0건</span>
+            </div>
+            <div id="variant-archive-body" class="p-5 overflow-y-auto space-y-3 flex-1 text-xs"></div>
         </div>
     </div>
 
@@ -461,7 +512,7 @@
                 </div>
             </div>
 
-            <!-- 1차 승인 게이트: 검토 및 승인 요청 (수지 → 레오) -->
+            <!-- 승인 게이트: 검토 및 승인 요청 (수지 → 레오 · 1회 승인으로 완료) -->
             <div id="leo-stage1-approval-bar" class="border-b border-slate-200 dark:border-slate-800 bg-sky-50/80 dark:bg-sky-950/30 px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                 <div class="min-w-0">
                     <div class="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
@@ -470,9 +521,11 @@
                     </div>
                     <p id="leo-stage1-detail" class="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">미러 DB(variant_jobs) 확인 중...</p>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+                    <button type="button" id="leo-preview-btn" onclick="openVariantPreviewModal()" class="hidden px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-[11px] font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100">👁 문제 미리보기</button>
+                    <button type="button" onclick="openVariantArchiveModal()" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold">📁 보관함</button>
                     <button type="button" onclick="refreshSeaPipelineState(true)" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100">새로고침</button>
-                    <button type="button" id="leo-stage1-approve-btn" onclick="approveSeaStage1()" class="hidden px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold shadow-sm">🔓 승인 (1차) · 학생 교재 배포</button>
+                    <button type="button" id="leo-stage1-approve-btn" onclick="approveSeaStage1()" class="hidden px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold shadow-sm">🔓 승인 · 보관함 저장</button>
                 </div>
             </div>
 
@@ -5401,11 +5454,286 @@
         // =========================================================================
         const SEA_MIRROR_VARIANT_KEY = 'SEA_MIRROR_VARIANT_JOBS_CACHE';
         const SEA_MIRROR_PARENT_KEY = 'SEA_MIRROR_PARENT_REPORTS_CACHE';
+        const SEA_VARIANT_ARCHIVE_KEY = 'SEA_APPROVED_VARIANT_ARCHIVE_V1';
         let seaPipelineState = {
             variantJob: null,
             parentReport: null,
             lastCheckedAt: null,
         };
+        let activePreviewSet = null;
+        let previewShowAnswers = false;
+
+        function getVariantArchiveList() {
+            const list = readLocalMirrorJson(SEA_VARIANT_ARCHIVE_KEY);
+            return Array.isArray(list) ? list : [];
+        }
+
+        function saveVariantArchiveList(list) {
+            writeLocalMirrorJson(SEA_VARIANT_ARCHIVE_KEY, Array.isArray(list) ? list : []);
+        }
+
+        function getCurrentFullVariantSet() {
+            const v = seaPipelineState.variantJob;
+            const localLatest = readLocalMirrorJson('SEA_LATEST_VARIANT_SET');
+            if (localLatest && Array.isArray(localLatest.questions) && localLatest.questions.length > 0) {
+                if (!v || !v.latestJobId || localLatest.jobId === v.latestJobId || localLatest.jobId === v.jobId) {
+                    return localLatest;
+                }
+            }
+            if (v && Array.isArray(v.questions) && v.questions.length > 0) return v;
+            return localLatest || null;
+        }
+
+        function renderSeaPipelineUi() {
+            const v = seaPipelineState.variantJob;
+            const p = seaPipelineState.parentReport;
+            const vStatus = v?.status || 'NONE';
+            const pStatus = p?.status || 'NONE';
+            const vApproved = vStatus === 'APPROVED_DEPLOYED';
+            const fullSet = getCurrentFullVariantSet();
+            const hasPreview = Boolean(fullSet && Array.isArray(fullSet.questions) && fullSet.questions.length > 0);
+            const gradeLabel = v?.grade || fullSet?.grade || '';
+
+            // 1) 레오 채팅 모달 승인 카드 (단일 승인으로 완료)
+            const leoBadge = document.getElementById('leo-stage1-badge');
+            const leoDetail = document.getElementById('leo-stage1-detail');
+            const leoBtn = document.getElementById('leo-stage1-approve-btn');
+            const leoPrevBtn = document.getElementById('leo-preview-btn');
+            if (leoBadge && leoDetail && leoBtn) {
+                if (!v || vStatus === 'NONE') {
+                    leoBadge.textContent = '대기 없음';
+                    leoBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+                    leoDetail.textContent = 'modified 앱에서 변형문제를 생성하면 이곳에 승인 요청이 자동으로 올라옵니다.';
+                    leoBtn.classList.add('hidden');
+                } else if (vApproved) {
+                    leoBadge.textContent = '✅ 승인·보관함 저장됨';
+                    leoBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300';
+                    leoDetail.textContent = `${v.school || ''} ${gradeLabel} ${v.term || ''} · jobId: ${v.latestJobId || v.jobId || '-'} · ${v.questionCount || 0}문항`;
+                    leoBtn.classList.add('hidden');
+                } else {
+                    leoBadge.textContent = '🔒 검토·승인 대기';
+                    leoBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200';
+                    leoDetail.textContent = v.summary || `${v.school || ''} ${gradeLabel} ${v.term || ''} · jobId: ${v.latestJobId || v.jobId || '-'} · ${v.questionCount || 0}문항`;
+                    leoBtn.classList.remove('hidden');
+                }
+            }
+            if (leoPrevBtn) leoPrevBtn.classList.toggle('hidden', !hasPreview);
+
+            // 2) 09:00 통합 임원회의 파이프라인 브리핑 (읽기 전용 · 2차 승인 없음)
+            const grid = document.getElementById('meeting-pipeline-grid');
+            const sumEl = document.getElementById('meeting-pipeline-summary');
+            const mPrevBtn = document.getElementById('meeting-preview-btn');
+            if (grid) {
+                const suzyTile = v && vStatus !== 'NONE'
+                    ? `<div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-3 space-y-1">
+                        <div class="text-[10px] font-extrabold text-teal-600 dark:text-teal-300">수지 · 변형문제 초안</div>
+                        <div class="text-xs font-extrabold text-slate-900 dark:text-white">${escapeHtml(v.school || '학교')} ${escapeHtml(gradeLabel)} ${escapeHtml(v.term || '')}</div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">jobId: ${escapeHtml(v.latestJobId || v.jobId || '-')} · ${escapeHtml(String(v.questionCount || 0))}문항</div>
+                      </div>`
+                    : `<div class="rounded-xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-3 space-y-1">
+                        <div class="text-[10px] font-extrabold text-teal-600 dark:text-teal-300">수지 · 변형문제 초안</div>
+                        <div class="text-[11px] text-slate-400">아직 등록된 변형문제 작업이 없습니다.</div>
+                      </div>`;
+
+                const leoTile = v && vStatus !== 'NONE'
+                    ? `<div class="rounded-xl bg-white dark:bg-slate-900 border ${vApproved ? 'border-emerald-300 dark:border-emerald-700' : 'border-amber-300 dark:border-amber-700'} p-3 space-y-1">
+                        <div class="text-[10px] font-extrabold text-sky-600 dark:text-sky-300">레오 · 승인 및 보관함</div>
+                        <div class="text-xs font-extrabold ${vApproved ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'}">${vApproved ? '✅ 승인·저장 완료' : '🔒 레오 승인 대기'}</div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">${vApproved ? `보관함 저장됨 (총 ${getVariantArchiveList().length}건)` : '레오 대화 창에서 문제 확인 후 승인'}</div>
+                      </div>`
+                    : `<div class="rounded-xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-3 space-y-1">
+                        <div class="text-[10px] font-extrabold text-sky-600 dark:text-sky-300">레오 · 승인 및 보관함</div>
+                        <div class="text-[11px] text-slate-400">검토 대기 중인 작업 없음</div>
+                      </div>`;
+
+                const alexMetric = p
+                    ? `오답률 ${p.avgWrongRate != null ? p.avgWrongRate + '%' : '-'} · 고위험군 ${p.highRiskCount != null ? p.highRiskCount + '명' : '-'}`
+                    : '패턴 DB 연동 대기';
+                const alexTile = p && pStatus !== 'NONE'
+                    ? `<div class="rounded-xl bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-700/70 p-3 space-y-1">
+                        <div class="text-[10px] font-extrabold text-purple-600 dark:text-purple-300">알렉스 · 채점 &amp; 패턴 요약</div>
+                        <div class="text-xs font-extrabold text-slate-900 dark:text-white">학생 ${escapeHtml(String(p.studentCount || 0))}명 집계</div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(alexMetric)}</div>
+                      </div>`
+                    : `<div class="rounded-xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-3 space-y-1">
+                        <div class="text-[10px] font-extrabold text-purple-600 dark:text-purple-300">알렉스 · 채점 &amp; 패턴 요약</div>
+                        <div class="text-[11px] text-slate-400">pattern 앱 저장 또는 새로고침 시 자동 집계</div>
+                      </div>`;
+
+                grid.innerHTML = suzyTile + leoTile + alexTile;
+            }
+            if (mPrevBtn) mPrevBtn.classList.toggle('hidden', !hasPreview);
+            if (sumEl) {
+                const stamp = seaPipelineState.lastCheckedAt ? ` (확인: ${seaPipelineState.lastCheckedAt})` : '';
+                const archCnt = getVariantArchiveList().length;
+                if (v && !vApproved) sumEl.textContent = `레오 대화 창에서 문제 미리보기 후 1회 승인하면 보관함에 저장됩니다.${stamp}`;
+                else if (vApproved) sumEl.textContent = `승인 완료 · 학교·학년별 보관함에 총 ${archCnt}건 저장됨${stamp}`;
+                else sumEl.textContent = `보관함 ${archCnt}건 · 미러 DB 연결됨${stamp}`;
+            }
+        }
+
+        function openVariantPreviewModal(setObj = null) {
+            const set = setObj || getCurrentFullVariantSet();
+            if (!set || !Array.isArray(set.questions) || !set.questions.length) {
+                if (typeof window.showToast === 'function') window.showToast('미리 볼 변형문제 데이터가 없습니다.');
+                return;
+            }
+            activePreviewSet = set;
+            previewShowAnswers = false;
+            const modal = document.getElementById('variant-preview-modal');
+            if (!modal) return;
+            const school = set.schoolName || set.school || '';
+            const grade = set.grade || '1학년';
+            const title = document.getElementById('variant-preview-title');
+            const sub = document.getElementById('variant-preview-subtitle');
+            const appBtn = document.getElementById('variant-preview-approve-btn');
+            if (title) title.textContent = `${school} ${grade} · ${set.term || ''} (${set.questions.length}문항)`;
+            if (sub) sub.textContent = `jobId: ${set.jobId || set.latestJobId || '-'} · ${set.category || '교과서'} · ${set.createdAt || ''}`;
+            const isCurrentPending = !setObj && seaPipelineState.variantJob && seaPipelineState.variantJob.status !== 'APPROVED_DEPLOYED';
+            if (appBtn) appBtn.classList.toggle('hidden', !isCurrentPending);
+            renderVariantPreviewBody();
+            modal.classList.remove('hidden');
+        }
+
+        function closeVariantPreviewModal() {
+            document.getElementById('variant-preview-modal')?.classList.add('hidden');
+        }
+
+        function toggleVariantPreviewAnswers() {
+            previewShowAnswers = !previewShowAnswers;
+            const btn = document.getElementById('variant-preview-toggle-ans');
+            if (btn) btn.textContent = previewShowAnswers ? '정답·해설 숨기기' : '정답·해설 보기';
+            renderVariantPreviewBody();
+        }
+
+        function renderVariantPreviewBody() {
+            const body = document.getElementById('variant-preview-body');
+            if (!body || !activePreviewSet) return;
+            body.innerHTML = activePreviewSet.questions.map((q, idx) => `
+                <article class="rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 p-4 space-y-2">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <span class="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-[10px] font-extrabold">${escapeHtml(q.type || `${idx + 1}번`)}</span>
+                        <span class="text-[10px] text-slate-400">자료: ${escapeHtml(q.sourceImage || '-')}</span>
+                    </div>
+                    <p class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">${escapeHtml(q.stem || '')}</p>
+                    <div class="rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 whitespace-pre-line text-slate-700 dark:text-slate-200 leading-relaxed">${escapeHtml(q.passage || '')}</div>
+                    <ul class="space-y-1 text-slate-700 dark:text-slate-300">${(q.choices || []).map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul>
+                    ${previewShowAnswers ? `<div class="rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-700 p-2.5 text-[11px]"><p class="font-extrabold text-emerald-700 dark:text-emerald-300">정답: ${escapeHtml(q.answer || '')}</p><p class="text-slate-600 dark:text-slate-300 mt-1">해설: ${escapeHtml(q.explanation || '')}</p></div>` : ''}
+                </article>
+            `).join('');
+        }
+
+        function copyVariantSetText(set) {
+            if (!set || !Array.isArray(set.questions)) return;
+            const txt = set.questions.map((q) => `${q.type}\n${q.stem}\n${q.passage}\n${(q.choices || []).join('\n')}\n정답: ${q.answer}\n해설: ${q.explanation}`).join('\n\n');
+            const ta = document.createElement('textarea');
+            ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+            if (typeof window.showToast === 'function') window.showToast('전체 문항을 복사했습니다.');
+        }
+
+        function copyCurrentPreviewVariants() { copyVariantSetText(activePreviewSet); }
+
+        function printVariantSetPdf(set) {
+            if (!set || !Array.isArray(set.questions) || !set.questions.length) return;
+            const win = window.open('', '_blank', 'width=1020,height=780');
+            if (!win) { if (typeof window.showToast === 'function') window.showToast('팝업 차단을 해제해 주세요.'); return; }
+            const school = set.schoolName || set.school || '';
+            const grade = set.grade || '1학년';
+            const qHtml = set.questions.map((q, idx) => `<article class="q-item"><div class="q-head"><span class="q-num">${idx + 1}.</span><span class="q-type">${escapeHtml(String(q.type || '').replace(/^\d+번\s*·\s*/, ''))}</span></div><p class="q-stem">${escapeHtml(q.stem || '')}</p><div class="q-passage">${escapeHtml(q.passage || '')}</div><ul class="q-choices">${(q.choices || []).map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul></article>`).join('');
+            const aHtml = set.questions.map((q, idx) => `<div class="ans-item"><div class="ans-title">${idx + 1}번 정답: <span class="ans-val">${escapeHtml(q.answer || '')}</span></div><div>${escapeHtml(q.explanation || '')}</div></div>`).join('');
+            win.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>${escapeHtml(school)} ${escapeHtml(grade)} 변형 시험지</title><style>@page{size:A4;margin:14mm 12mm}body{font-family:"Noto Sans KR",sans-serif;color:#0f172a;margin:0;padding:16px;line-height:1.5}.exam-header{border-top:3px solid #0f172a;border-bottom:1.5px solid #0f172a;padding:10px 4px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-end}.brand{font-size:11px;font-weight:800;color:#0369a1}h1{margin:2px 0 4px;font-size:19px;font-weight:800}.meta{font-size:11px;color:#475569}.student-box{font-size:12px;font-weight:600;border:1px solid #94a3b8;padding:6px 12px;border-radius:4px}.two-col{column-count:2;column-gap:22px;column-rule:1px solid #cbd5e1}.q-item{break-inside:avoid;margin-bottom:16px;padding-bottom:10px;border-bottom:1px dashed #e2e8f0}.q-head{display:flex;gap:6px;margin-bottom:4px}.q-num{font-size:14px;font-weight:800}.q-type{font-size:10px;font-weight:700;color:#0369a1;background:#e0f2fe;padding:1px 6px;border-radius:3px}.q-stem{margin:0 0 6px;font-size:11.5px;font-weight:700}.q-passage{background:#f8fafc;border:1px solid #cbd5e1;padding:8px 10px;font-size:11px;white-space:pre-line;margin-bottom:6px}.q-choices{list-style:none;padding:0;margin:0;font-size:11px}.page-break{page-break-before:always;margin-top:24px}.ans-header{border-bottom:2px solid #0f172a;padding-bottom:6px;margin-bottom:12px;font-size:16px;font-weight:800}.ans-item{break-inside:avoid;margin-bottom:10px;padding:8px 10px;background:#f8fafc;border-left:3px solid #0284c7;font-size:11px}.ans-title{font-weight:700;margin-bottom:3px}.ans-val{color:#047857}</style></head><body><header class="exam-header"><div><div class="brand">SEATTLE ENGLISH ACADEMY · 승인 변형 시험지</div><h1>${escapeHtml(school)} ${escapeHtml(grade)} ${escapeHtml(set.term || '')} (${set.questions.length}문항)</h1><div class="meta">접수번호: ${escapeHtml(set.jobId || '-')}</div></div><div class="student-box">이름: ______________</div></header><section class="two-col">${qHtml}</section><div class="page-break"></div><div class="ans-header">정답 및 상세 해설지 (교사용)</div><section class="two-col">${aHtml}</section><script>window.onload=function(){setTimeout(function(){window.print();},250);}<\/script></body></html>`);
+            win.document.close();
+        }
+
+        function printCurrentPreviewVariants() { printVariantSetPdf(activePreviewSet); }
+
+        function approveSeaStage1FromPreview() {
+            approveSeaStage1().then(() => {
+                document.getElementById('variant-preview-approve-btn')?.classList.add('hidden');
+            });
+        }
+
+        function openVariantArchiveModal() {
+            const modal = document.getElementById('variant-archive-modal');
+            if (!modal) return;
+            const list = getVariantArchiveList();
+            const schoolSel = document.getElementById('archive-school-filter');
+            if (schoolSel) {
+                const keep = schoolSel.value;
+                const schools = [...new Set(list.map((x) => x.schoolName || x.school).filter(Boolean))];
+                schoolSel.innerHTML = '<option value="__ALL__">전체 학교</option>' + schools.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+                if (keep && schools.includes(keep)) schoolSel.value = keep;
+            }
+            renderVariantArchiveModal();
+            modal.classList.remove('hidden');
+        }
+
+        function closeVariantArchiveModal() {
+            document.getElementById('variant-archive-modal')?.classList.add('hidden');
+        }
+
+        function renderVariantArchiveModal() {
+            const body = document.getElementById('variant-archive-body');
+            const cntEl = document.getElementById('archive-count-label');
+            if (!body) return;
+            const list = getVariantArchiveList();
+            const sf = document.getElementById('archive-school-filter')?.value || '__ALL__';
+            const gf = document.getElementById('archive-grade-filter')?.value || '__ALL__';
+            const filtered = list.filter((x) => {
+                const sc = x.schoolName || x.school || '';
+                const gr = x.grade || '1학년';
+                return (sf === '__ALL__' || sc === sf) && (gf === '__ALL__' || gr === gf);
+            });
+            if (cntEl) cntEl.textContent = `${filtered.length}건`;
+            if (!filtered.length) {
+                body.innerHTML = '<div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-slate-500 dark:text-slate-400">저장된 승인 변형문제가 없습니다. <strong>레오 대화</strong> 창에서 문제 미리보기 후 <strong>승인 · 보관함 저장</strong>을 눌러 보세요.</div>';
+                return;
+            }
+            body.innerHTML = filtered.map((item, idx) => {
+                const origIdx = list.indexOf(item);
+                const school = item.schoolName || item.school || '학교 미지정';
+                const grade = item.grade || '1학년';
+                const qCount = Array.isArray(item.questions) ? item.questions.length : (item.questionCount || 0);
+                return `<div class="rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold">${escapeHtml(school)}</span>
+                            <span class="px-2 py-0.5 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-[10px] font-extrabold">${escapeHtml(grade)}</span>
+                            <span class="text-[10px] text-slate-400">jobId: ${escapeHtml(item.jobId || '-')}</span>
+                        </div>
+                        <p class="mt-1 text-sm font-extrabold text-slate-900 dark:text-white">${escapeHtml(item.term || '')} · ${qCount}문항</p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">승인일: ${escapeHtml(item.approvedAtText || item.createdAt || '')}</p>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+                        <button type="button" onclick="openVariantArchiveItem(${origIdx})" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold">👁 보기</button>
+                        <button type="button" onclick="copyVariantArchiveItem(${origIdx})" class="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">복사</button>
+                        <button type="button" onclick="printVariantArchiveItem(${origIdx})" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold">PDF</button>
+                        <button type="button" onclick="deleteVariantArchiveItem(${origIdx})" class="px-2 py-1.5 rounded-lg bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[11px] font-bold">삭제</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function openVariantArchiveItem(idx) {
+            const item = getVariantArchiveList()[idx];
+            if (item) openVariantPreviewModal(item);
+        }
+        function copyVariantArchiveItem(idx) {
+            const item = getVariantArchiveList()[idx];
+            if (item) copyVariantSetText(item);
+        }
+        function printVariantArchiveItem(idx) {
+            const item = getVariantArchiveList()[idx];
+            if (item) printVariantSetPdf(item);
+        }
+        function deleteVariantArchiveItem(idx) {
+            const list = getVariantArchiveList();
+            if (idx < 0 || idx >= list.length) return;
+            list.splice(idx, 1);
+            saveVariantArchiveList(list);
+            renderVariantArchiveModal();
+            renderSeaPipelineUi();
+        }
 
         function readLocalMirrorJson(key) {
             try {
@@ -5445,96 +5773,6 @@
                 avgWrongRate,
                 highRiskCount: highRisk,
             };
-        }
-
-        function renderSeaPipelineUi() {
-            const v = seaPipelineState.variantJob;
-            const p = seaPipelineState.parentReport;
-            const vStatus = v?.status || 'NONE';
-            const pStatus = p?.status || 'NONE';
-            const vApproved = vStatus === 'APPROVED_DEPLOYED';
-            const pApproved = pStatus === 'FINAL_APPROVED_SENT';
-
-            // 1) 레오 채팅 모달 1차 승인 카드
-            const leoBadge = document.getElementById('leo-stage1-badge');
-            const leoDetail = document.getElementById('leo-stage1-detail');
-            const leoBtn = document.getElementById('leo-stage1-approve-btn');
-            if (leoBadge && leoDetail && leoBtn) {
-                if (!v || vStatus === 'NONE') {
-                    leoBadge.textContent = '대기 없음';
-                    leoBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
-                    leoDetail.textContent = 'modified 앱에서 변형문제를 생성하면 이곳에 1차 승인 요청이 자동으로 올라옵니다.';
-                    leoBtn.classList.add('hidden');
-                } else if (vApproved) {
-                    leoBadge.textContent = '✅ 배포 승인됨';
-                    leoBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300';
-                    leoDetail.textContent = `${v.school || ''} ${v.term || ''} · jobId: ${v.latestJobId || v.jobId || '-'} · ${v.questionCount || 0}문항 학생 교재 배포 완료`;
-                    leoBtn.classList.add('hidden');
-                } else {
-                    leoBadge.textContent = '🔒 배포 대기 (잠금)';
-                    leoBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200';
-                    leoDetail.textContent = v.summary || `${v.school || ''} ${v.term || ''} · jobId: ${v.latestJobId || v.jobId || '-'} · ${v.questionCount || 0}문항 초안 검토 대기`;
-                    leoBtn.classList.remove('hidden');
-                }
-            }
-
-            // 2) 09:00 통합 임원회의 파이프라인 카드
-            const grid = document.getElementById('meeting-pipeline-grid');
-            const sumEl = document.getElementById('meeting-pipeline-summary');
-            const s1Btn = document.getElementById('meeting-approve-stage1-btn');
-            const s2Btn = document.getElementById('meeting-approve-stage2-btn');
-            if (grid) {
-                const suzyTile = v && vStatus !== 'NONE'
-                    ? `<div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-3 space-y-1">
-                        <div class="text-[10px] font-extrabold text-teal-600 dark:text-teal-300">수지 · 변형문제 초안</div>
-                        <div class="text-xs font-extrabold text-slate-900 dark:text-white">${escapeHtml(v.school || '학교')} ${escapeHtml(v.term || '')}</div>
-                        <div class="text-[11px] text-slate-500 dark:text-slate-400">jobId: ${escapeHtml(v.latestJobId || v.jobId || '-')} · ${escapeHtml(String(v.questionCount || 0))}문항</div>
-                      </div>`
-                    : `<div class="rounded-xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-3 space-y-1">
-                        <div class="text-[10px] font-extrabold text-teal-600 dark:text-teal-300">수지 · 변형문제 초안</div>
-                        <div class="text-[11px] text-slate-400">아직 미러 DB에 등록된 변형문제 작업이 없습니다.</div>
-                      </div>`;
-
-                const leoTile = v && vStatus !== 'NONE'
-                    ? `<div class="rounded-xl bg-white dark:bg-slate-900 border ${vApproved ? 'border-emerald-300 dark:border-emerald-700' : 'border-amber-300 dark:border-amber-700'} p-3 space-y-1">
-                        <div class="text-[10px] font-extrabold text-sky-600 dark:text-sky-300">레오 · 1차 배포 승인</div>
-                        <div class="text-xs font-extrabold ${vApproved ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'}">${vApproved ? '✅ 배포 승인됨' : '🔒 배포 대기 (잠금)'}</div>
-                        <div class="text-[11px] text-slate-500 dark:text-slate-400">${vApproved ? '학생 교재 배포 완료' : '원장님 1차 승인 클릭 대기'}</div>
-                      </div>`
-                    : `<div class="rounded-xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-3 space-y-1">
-                        <div class="text-[10px] font-extrabold text-sky-600 dark:text-sky-300">레오 · 1차 배포 승인</div>
-                        <div class="text-[11px] text-slate-400">검토 대기 중인 작업 없음</div>
-                      </div>`;
-
-                const alexMetric = p
-                    ? `오답률 ${p.avgWrongRate != null ? p.avgWrongRate + '%' : '-'} · 고위험군 ${p.highRiskCount != null ? p.highRiskCount + '명' : '-'}`
-                    : '패턴 DB 연동 대기';
-                const alexTile = p && pStatus !== 'NONE'
-                    ? `<div class="rounded-xl bg-white dark:bg-slate-900 border ${pApproved ? 'border-emerald-300 dark:border-emerald-700' : 'border-amber-300 dark:border-amber-700'} p-3 space-y-1">
-                        <div class="text-[10px] font-extrabold text-purple-600 dark:text-purple-300">알렉스 · 채점 & 학부모 리포트</div>
-                        <div class="text-xs font-extrabold ${pApproved ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'}">${pApproved ? '✅ 최종 승인·발송됨' : '🔒 발송 보류 (잠금)'}</div>
-                        <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(alexMetric)}</div>
-                      </div>`
-                    : `<div class="rounded-xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-3 space-y-1">
-                        <div class="text-[10px] font-extrabold text-purple-600 dark:text-purple-300">알렉스 · 채점 & 학부모 리포트</div>
-                        <div class="text-[11px] text-slate-400">pattern 앱 저장 또는 새로고침 시 자동 집계</div>
-                      </div>`;
-
-                grid.innerHTML = suzyTile + leoTile + alexTile;
-            }
-            if (s1Btn) s1Btn.classList.toggle('hidden', !(v && vStatus !== 'NONE' && !vApproved));
-            if (s2Btn) {
-                s2Btn.disabled = pApproved && (vApproved || !v);
-                s2Btn.textContent = (pApproved && (vApproved || !v)) ? '✅ 모든 시험 업무 최종 완료' : '✅ 최종 승인 (2차) · 리포트 발송';
-            }
-            if (sumEl) {
-                const stamp = seaPipelineState.lastCheckedAt ? ` (확인: ${seaPipelineState.lastCheckedAt})` : '';
-                if (v && !vApproved && p && !pApproved) sumEl.textContent = `승인 대기: 1차 교재 배포 + 2차 학부모 리포트 발송${stamp}`;
-                else if (v && !vApproved) sumEl.textContent = `승인 대기: 레오 1차 교재 배포${stamp}`;
-                else if (p && !pApproved) sumEl.textContent = `승인 대기: 2차 학부모 리포트 최종 발송${stamp}`;
-                else if (pApproved || vApproved) sumEl.textContent = `자료 유실 0건 · 승인된 항목이 미러 DB에 안전하게 기록됨${stamp}`;
-                else sumEl.textContent = `미러 DB 동기화 대기 중${stamp}`;
-            }
         }
 
         function seaWithTimeout(promise, ms = 3500) {
@@ -5625,15 +5863,35 @@
         }
 
         async function approveSeaStage1() {
-            const current = seaPipelineState.variantJob || { latestJobId: '-', school: '', term: '', questionCount: 0 };
+            const fullSet = getCurrentFullVariantSet();
+            const current = seaPipelineState.variantJob || { latestJobId: '-', school: '', grade: '1학년', term: '', questionCount: 0 };
             const updated = {
                 ...current,
+                grade: current.grade || fullSet?.grade || '1학년',
                 status: 'APPROVED_DEPLOYED',
                 approvedAt: Date.now(),
                 approvedBy: 'CEO',
             };
             seaPipelineState.variantJob = updated;
             writeLocalMirrorJson(SEA_MIRROR_VARIANT_KEY, updated);
+
+            // 학교별·학년별 승인 변형문제 보관함에 자동 저장
+            if (fullSet && Array.isArray(fullSet.questions) && fullSet.questions.length > 0) {
+                const archive = getVariantArchiveList();
+                const entry = {
+                    ...fullSet,
+                    schoolName: fullSet.schoolName || updated.school || '',
+                    grade: fullSet.grade || updated.grade || '1학년',
+                    jobId: fullSet.jobId || updated.latestJobId || '-',
+                    approvedAt: updated.approvedAt,
+                    approvedAtText: new Date(updated.approvedAt).toLocaleString('ko-KR'),
+                };
+                const existingIdx = archive.findIndex((x) => x.jobId && x.jobId === entry.jobId);
+                if (existingIdx >= 0) archive[existingIdx] = entry;
+                else archive.unshift(entry);
+                saveVariantArchiveList(archive.slice(0, 60));
+            }
+
             if (db && firestoreMod && typeof firestoreMod.setDoc === 'function' && typeof firestoreMod.doc === 'function') {
                 try {
                     const vRef = firestoreMod.doc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'variant_jobs');
@@ -5642,44 +5900,25 @@
             }
             renderSeaPipelineUi();
             if (typeof window.showToast === 'function') {
-                window.showToast('✅ 1차 승인 완료: 학생 교재 배포 잠금이 해제되었습니다.');
-            }
-        }
-
-        async function approveSeaStage2() {
-            const now = Date.now();
-            if (seaPipelineState.variantJob && seaPipelineState.variantJob.status !== 'APPROVED_DEPLOYED') {
-                await approveSeaStage1();
-            }
-            const currentP = seaPipelineState.parentReport || {
-                studentCount: 0,
-                avgWrongRate: null,
-                highRiskCount: 0,
-                summary: '학부모 리포트 최종 승인 완료',
-            };
-            const updatedP = {
-                ...currentP,
-                status: 'FINAL_APPROVED_SENT',
-                finalApprovedAt: now,
-                finalApprovedBy: 'CEO',
-            };
-            seaPipelineState.parentReport = updatedP;
-            writeLocalMirrorJson(SEA_MIRROR_PARENT_KEY, updatedP);
-            if (db && firestoreMod && typeof firestoreMod.setDoc === 'function' && typeof firestoreMod.doc === 'function') {
-                try {
-                    const pRef = firestoreMod.doc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'parent_reports');
-                    await firestoreMod.setDoc(pRef, updatedP, { merge: true });
-                } catch (e) { console.warn('stage2 write warning:', e); }
-            }
-            renderSeaPipelineUi();
-            if (typeof window.showToast === 'function') {
-                window.showToast('🎉 최종 승인(2차) 완료: 학부모 리포트 발송 잠금이 해제되었습니다.');
+                window.showToast('✅ 승인 완료! 학교·학년별 [변형문제 보관함]에 저장되었습니다.');
             }
         }
 
         window.refreshSeaPipelineState = refreshSeaPipelineState;
         window.approveSeaStage1 = approveSeaStage1;
-        window.approveSeaStage2 = approveSeaStage2;
+        window.approveSeaStage1FromPreview = approveSeaStage1FromPreview;
+        window.openVariantPreviewModal = openVariantPreviewModal;
+        window.closeVariantPreviewModal = closeVariantPreviewModal;
+        window.toggleVariantPreviewAnswers = toggleVariantPreviewAnswers;
+        window.copyCurrentPreviewVariants = copyCurrentPreviewVariants;
+        window.printCurrentPreviewVariants = printCurrentPreviewVariants;
+        window.openVariantArchiveModal = openVariantArchiveModal;
+        window.closeVariantArchiveModal = closeVariantArchiveModal;
+        window.renderVariantArchiveModal = renderVariantArchiveModal;
+        window.openVariantArchiveItem = openVariantArchiveItem;
+        window.copyVariantArchiveItem = copyVariantArchiveItem;
+        window.printVariantArchiveItem = printVariantArchiveItem;
+        window.deleteVariantArchiveItem = deleteVariantArchiveItem;
     </script>
 </body>
 </html>
