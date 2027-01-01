@@ -3135,7 +3135,7 @@
                     else if (dept === 'modified') res = await sdexResolveModified(raw);
                     else res = sdexResult('invalid', { message: '지원하지 않는 부서입니다.' });
                     return Object.assign(cardBase, {
-                        status: res.status,
+                        status: res.status === 'ok' ? 'pending' : res.status,
                         message: res.message || '',
                         target: res.target || null,
                         display: res.display || null,
