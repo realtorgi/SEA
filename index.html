@@ -5499,22 +5499,16 @@
         function seaVariantCloudDb() {
             if (seaVariantCloudDbPromise) return seaVariantCloudDbPromise;
             seaVariantCloudDbPromise = (async () => {
-                let appMod = portalAppModRef;
-                let authMod = portalAuthModRef;
-                let fsMod = firestoreMod;
-                if (!appMod || !authMod || !fsMod) {
-                    try {
-                        const mods = await Promise.all([
-                            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
-                            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
-                            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
-                        ]);
-                        appMod = appMod || mods[0];
-                        authMod = authMod || mods[1];
-                        fsMod = fsMod || mods[2];
-                    } catch (e) { console.warn('variant cloud SDK import warning:', e); }
-                }
-                if (!appMod || !authMod || !fsMod) return null;
+                // 이 블록은 classic <script>라서 포털 module 스코프(db/firestoreMod)에 접근할 수 없다.
+                // 같은 Firebase SDK URL을 동적 import해 전용 앱(sea-variant-cloud)으로 sea-modified에 연결한다.
+                const mods = await Promise.all([
+                    import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+                    import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+                    import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
+                ]);
+                const appMod = mods[0];
+                const authMod = mods[1];
+                const fsMod = mods[2];
                 seaVariantFs = fsMod;
                 const appName = 'sea-variant-cloud';
                 const existing = typeof appMod.getApps === 'function' ? appMod.getApps().find((a) => a.name === appName) : null;
@@ -5552,7 +5546,7 @@
         async function saveVariantArchiveToCloud(entry) {
             if (!entry || typeof entry !== 'object') return false;
             const cloudDb = await seaWithTimeout(seaVariantCloudDb(), 8000);
-            const fs = seaVariantFs || firestoreMod;
+            const fs = seaVariantFs;
             if (!cloudDb || !fs) return false;
             const docId = seaVariantDocId(entry.jobId);
             const colPath = seaVariantCloudColPath();
@@ -5601,7 +5595,7 @@
 
         async function fetchVariantArchiveFromCloud() {
             const cloudDb = await seaWithTimeout(seaVariantCloudDb(), 8000);
-            const fs = seaVariantFs || firestoreMod;
+            const fs = seaVariantFs;
             if (!cloudDb || !fs) return [];
             const colRef = fs.collection(cloudDb, ...seaVariantCloudColPath());
             const snap = await seaWithTimeout(fs.getDocs(colRef), 6000);
@@ -5972,7 +5966,7 @@
             if (!removed || !removed.jobId) return;
             try {
                 const cloudDb = await seaWithTimeout(seaVariantCloudDb(), 8000);
-                const fs = seaVariantFs || firestoreMod;
+                const fs = seaVariantFs;
                 if (!cloudDb || !fs) throw new Error('variant cloud db not ready');
                 const colPath = seaVariantCloudColPath();
                 const docId = seaVariantDocId(removed.jobId);
@@ -6069,7 +6063,7 @@
             {
                 try {
                     const variantDb = await seaWithTimeout(seaVariantCloudDb(), 8000);
-                    const vFs = seaVariantFs || firestoreMod;
+                    const vFs = seaVariantFs;
                     if (variantDb && vFs && typeof vFs.getDoc === 'function' && typeof vFs.doc === 'function') {
                         const vRef = vFs.doc(variantDb, ...SEA_VARIANT_CLOUD_DATA_SEGMENTS, 'mirror', 'variant_jobs');
                         const vSnap = await seaWithTimeout(vFs.getDoc(vRef), 5000);
@@ -6083,7 +6077,8 @@
             }
 
             // 중앙 미러 DB(Firestore)에서 실시간 조회 (최대 3.5초 타임아웃)
-            if (db && firestoreMod && typeof firestoreMod.getDoc === 'function' && typeof firestoreMod.doc === 'function') {
+            // NOTE: db/firestoreMod는 module 스크립트 전용이라 classic 스크립트에서는 보이지 않음 → 접근 가능할 때만 실행
+            if (typeof db !== 'undefined' && typeof firestoreMod !== 'undefined' && firestoreMod && typeof firestoreMod.getDoc === 'function' && typeof firestoreMod.doc === 'function') {
 
                 try {
                     const pRef = firestoreMod.doc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'parent_reports');
@@ -6175,7 +6170,7 @@
             let cloudSaved = false;
             try {
                 const cloudDb = await seaWithTimeout(seaVariantCloudDb(), 8000);
-                const fs = seaVariantFs || firestoreMod;
+                const fs = seaVariantFs;
                 if (cloudDb && fs && typeof fs.setDoc === 'function') {
                     try {
                         const vRef = fs.doc(cloudDb, ...SEA_VARIANT_CLOUD_DATA_SEGMENTS, 'mirror', 'variant_jobs');
