@@ -1961,6 +1961,1224 @@
             return leoLiveRefreshPromise;
         };
 
+        // =================================================================
+        // 🛠️ 부서 매니저 실제 DB 실행 엔진 (레오 dept_action → 확인 카드 → 실행 → company_events)
+        // - LLM 응답만으로는 절대 실행하지 않습니다. 원장님이 카드의 [실행]을 눌러야만 반영됩니다.
+        // - 준비(prepare) 단계에서 실제 Firestore를 읽어 대상을 찾고, 실행(execute) 직전에 다시 읽어 확인한 뒤 씁니다.
+        // - 실행 후 읽어서 반영 여부를 검증하고, 성공 시에만 company_events에 처리 완료 이벤트를 남깁니다.
+        // - 쓰기 가능 부서: interview · modified · timetable · homework · classschedule · pattern
+        // - 제외: payroll(급여) · sea-portal-private-sync(waitinglist/review/teachers/wronganswernote)
+        // =================================================================
+        const SDEX_DEPT_META = {
+            interview: { deptId: 'dept6', manager: '유진 매니저', managerEn: 'Manager Yujin', deptName: '학부모상담팀', deptNameEn: 'Parent Consulting', actionUrl: 'https://realtorgi.github.io/interview/' },
+            modified: { deptId: 'dept4', manager: '수진 매니저', managerEn: 'Manager Sujin', deptName: '내신전략팀', deptNameEn: 'Test Prep Strategy', actionUrl: 'https://realtorgi.github.io/modified/' },
+            timetable: { deptId: 'dept1', manager: '서연 매니저', managerEn: 'Manager Seoyeon', deptName: '학사운영팀', deptNameEn: 'Academic Operations', actionUrl: 'https://realtorgi.github.io/timetable/' },
+            homework: { deptId: 'dept2', manager: '지훈 매니저', managerEn: 'Manager Jihun', deptName: '과제관리팀', deptNameEn: 'Homework Management', actionUrl: 'https://realtorgi.github.io/homework/' },
+            classschedule: { deptId: 'dept1', manager: '서연 매니저', managerEn: 'Manager Seoyeon', deptName: '학사운영팀', deptNameEn: 'Academic Operations', actionUrl: 'https://realtorgi.github.io/classschedule/' },
+            pattern: { deptId: 'dept3', manager: '알렉스 매니저', managerEn: 'Manager Alex', deptName: '데이터분석팀', deptNameEn: 'Data Analytics', actionUrl: 'https://realtorgi.github.io/pattern/' }
+        };
+        const SDEX_EXCLUDED_NOTE = '급여(payroll)·입학대기(waitinglist)·리뷰(review)·선생님(teachers)·오답노트(wronganswernote)는 자동 실행 대상에서 제외됩니다.';
+        const SDEX_PATHS = {
+            interviewCol: ['artifacts', 'sea-interview-v1', 'public', 'data', 'interviews'],
+            timetableCol: ['artifacts', 'seattle-english-timetable', 'public', 'data', 'classes'],
+            classscheduleDoc: ['artifacts', 'seattle-english-progress-manager-v4', 'public', 'data', 'store_v4', 'main_data'],
+            patternCol: ['artifacts', 'seattle-english-pattern-v1', 'public', 'data', 'students'],
+            variantJobsDoc: ['artifacts', 'sea-portal-default', 'public', 'data', 'mirror', 'variant_jobs'],
+            variantArchiveCol: ['artifacts', 'sea-portal-default', 'public', 'data', 'variant_archive']
+        };
+        const SDEX_DAY_MAP = {
+            '토': 'Sat', '토요일': 'Sat', 'sat': 'Sat', 'saturday': 'Sat',
+            '일': 'Sun', '일요일': 'Sun', 'sun': 'Sun', 'sunday': 'Sun',
+            '월': 'Mon', '월요일': 'Mon', 'mon': 'Mon', 'monday': 'Mon',
+            '화': 'Tue', '화요일': 'Tue', 'tue': 'Tue', 'tuesday': 'Tue',
+            '수': 'Wed', '수요일': 'Wed', 'wed': 'Wed', 'wednesday': 'Wed',
+            '목': 'Thu', '목요일': 'Thu', 'thu': 'Thu', 'thursday': 'Thu',
+            '금': 'Fri', '금요일': 'Fri', 'fri': 'Fri', 'friday': 'Fri'
+        };
+        const SDEX_DAY_KO = { Sat: '토요일', Sun: '일요일', Mon: '월요일', Tue: '화요일', Wed: '수요일', Thu: '목요일', Fri: '금요일' };
+        const SDEX_SUBJECT_MAP = {
+            'reading': 'Reading', '리딩': 'Reading', '독해': 'Reading',
+            'listening': 'Listening', '리스닝': 'Listening', '듣기': 'Listening',
+            'grammar': 'Grammar', '그래머': 'Grammar', '문법': 'Grammar',
+            'voca': 'Voca', 'vocab': 'Voca', '단어': 'Voca',
+            'etc': 'Etc', '기타': 'Etc', '기타(etc)': 'Etc', 'other': 'Etc'
+        };
+
+        function sdexStr(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+        function sdexBool(v) {
+            if (v === true || v === false) return v;
+            const s = String(v == null ? '' : v).trim().toLowerCase();
+            return ['true', '1', 'yes', 'y', 'o', 'done', '완료', '예', '네', '맞음'].includes(s);
+        }
+        function sdexNorm(v) { return sdexStr(v).replace(/\s+/g, '').toLowerCase(); }
+        function sdexPick(obj, keys) {
+            const o = obj && typeof obj === 'object' ? obj : {};
+            for (let i = 0; i < keys.length; i += 1) {
+                const v = o[keys[i]];
+                if (v !== undefined && v !== null && String(v).trim() !== '') return v;
+            }
+            return '';
+        }
+        function sdexErrText(err) {
+            if (!err) return '알 수 없는 오류';
+            const code = err.code ? String(err.code) : '';
+            const msg = err.message ? String(err.message) : String(err);
+            if (!msg) return code || '알 수 없는 오류';
+            return (code && msg.indexOf(code) === -1 ? code + ' · ' : '') + msg;
+        }
+        function sdexTodayKey() {
+            try {
+                return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+            } catch (e) { return new Date().toISOString().slice(0, 10); }
+        }
+        function sdexWeekSatKey(dateStr) {
+            const d = new Date(`${dateStr}T12:00:00Z`);
+            if (isNaN(d.getTime())) return '';
+            const offset = (d.getUTCDay() + 1) % 7;
+            d.setUTCDate(d.getUTCDate() - offset);
+            return d.toISOString().slice(0, 10);
+        }
+        function sdexDayKey(v) {
+            const raw = sdexStr(v);
+            if (!raw) return '';
+            return SDEX_DAY_MAP[raw] || SDEX_DAY_MAP[raw.toLowerCase()] || '';
+        }
+        function sdexSubject(v) {
+            const raw = sdexStr(v);
+            if (!raw) return '';
+            return SDEX_SUBJECT_MAP[raw] || SDEX_SUBJECT_MAP[raw.toLowerCase()] || '';
+        }
+        function sdexValidDate(v) { return /^\d{4}-\d{2}-\d{2}$/.test(sdexStr(v)); }
+        function sdexValidTime(v) { return /^\d{2}:\d{2}$/.test(sdexStr(v)); }
+        function sdexKstStamp(ms) {
+            try {
+                return new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms));
+            } catch (e) { return new Date(ms).toLocaleString(); }
+        }
+        function sdexTrunc(v, n) {
+            const s = sdexStr(v);
+            return s.length > n ? s.slice(0, n - 1) + '…' : s;
+        }
+        function sdexIsUnlocked() {
+            try { return typeof isPortalUnlocked !== 'undefined' ? Boolean(isPortalUnlocked) : Boolean(window.__seaPortalUnlocked); } catch (e) { return Boolean(window.__seaPortalUnlocked); }
+        }
+
+        async function sdexEnsureReady() {
+            if (!db || !firestoreMod || !portalAppModRef || !portalAuthModRef) {
+                if (cloudInitPromiseRef) {
+                    try { await Promise.race([cloudInitPromiseRef, new Promise((_, rej) => setTimeout(() => rej(new Error('Firebase 연결 대기 시간 초과')), 10000))]); } catch (e) {}
+                }
+            }
+            if (!db || !firestoreMod || !portalAppModRef || !portalAuthModRef) {
+                throw Object.assign(new Error('Firebase 연결이 아직 준비되지 않았습니다. 잠시 후 다시 시도해 주세요.'), { code: 'NOT_READY' });
+            }
+        }
+        async function sdexDbFor(dept) {
+            if (dept === 'interview' || dept === 'homework') return db;
+            if (dept === 'timetable' || dept === 'classschedule') return leoLiveSecondaryDbPromise('sea-timetable');
+            if (dept === 'pattern') return leoLiveSecondaryDbPromise('sea-patten');
+            if (dept === 'modified') return leoLiveSecondaryDbPromise('sea-modified');
+            throw Object.assign(new Error('지원하지 않는 부서입니다: ' + dept), { code: 'UNSUPPORTED_DEPT' });
+        }
+        async function sdexListCol(ddb, path) {
+            const snap = await firestoreMod.getDocs(firestoreMod.collection(ddb, ...path));
+            const out = [];
+            snap.forEach(d => out.push({ _id: d.id, ...(d.data() || {}) }));
+            return out;
+        }
+        function sdexCand(title, fields) { return { title, fields: fields || [] }; }
+        function sdexResult(status, extra) { return Object.assign({ status }, extra || {}); }
+
+        // ---------------------------------------------------------------
+        // 1) interview (seattlegi: artifacts/sea-interview-v1/public/data/interviews)
+        // ---------------------------------------------------------------
+        function sdexInterviewFields(r) {
+            return [
+                { key: '학생/학부모', value: sdexStr(r.student) || '-' },
+                { key: '인터뷰 대상', value: sdexStr(r.target) || '-' },
+                { key: '날짜·시간', value: (sdexStr(r.date) + ' ' + sdexStr(r.time)).trim() || '-' },
+                { key: '연락처', value: sdexStr(r.phone) || '연락처 미입력' },
+                { key: '상담 목적', value: sdexStr(r.purpose) || '-' },
+                { key: '상태', value: r.done ? '상담 완료' : '예정' },
+                { key: '메모', value: sdexStr(r.memo) || '특이사항 없음' }
+            ];
+        }
+        async function sdexResolveInterview(action) {
+            const match = action.match || {};
+            const payload = action.payload || {};
+            if (action.op === 'create') {
+                const student = sdexStr(sdexPick(payload, ['student', 'name', 'studentName']));
+                const date = sdexStr(payload.date);
+                const time = sdexStr(payload.time);
+                if (!student) return sdexResult('invalid', { message: '추가할 인터뷰의 학생 이름이 필요합니다.' });
+                if (!sdexValidDate(date)) return sdexResult('invalid', { message: '추가할 인터뷰 날짜가 YYYY-MM-DD 형식으로 필요합니다.' });
+                if (!/^\d{1,2}:\d{2}$/.test(time)) return sdexResult('invalid', { message: '추가할 인터뷰 시간이 HH:MM 형식으로 필요합니다.' });
+                const ddb = await sdexDbFor('interview');
+                const existing = await sdexListCol(ddb, SDEX_PATHS.interviewCol);
+                const dup = existing.find(x => sdexNorm(x.student) === sdexNorm(student) && sdexStr(x.date) === date && sdexStr(x.time) === time.padStart(5, '0'));
+                if (dup) return sdexResult('invalid', { message: `같은 일시(${date} ${time})의 ${student} 인터뷰가 이미 DB에 있습니다.` });
+                const rec = {
+                    student, date, time: time.padStart(5, '0'),
+                    target: sdexStr(sdexPick(payload, ['target', 'interviewTarget'])) || '학부모 + 학생 동반',
+                    phone: sdexStr(payload.phone) || '연락처 미입력',
+                    purpose: sdexStr(payload.purpose) || '신규 입학 / 레벨테스트 상담',
+                    memo: sdexStr(payload.memo) || '특이사항 없음',
+                    done: sdexBool(payload.done)
+                };
+                return sdexResult('ok', {
+                    target: { mode: 'create', record: rec },
+                    display: { title: `${student} · ${date} ${rec.time} (신규 등록)`, fields: sdexInterviewFields(rec) },
+                    changes: [{ key: '신규 등록', from: '(없음)', to: `${student} · ${date} ${rec.time}` }]
+                });
+            }
+            const ddb = await sdexDbFor('interview');
+            const docs = await sdexListCol(ddb, SDEX_PATHS.interviewCol);
+            const docId = sdexStr(sdexPick(match, ['docId', 'id']));
+            let cands = [];
+            if (docId) {
+                cands = docs.filter(x => x._id === docId);
+            } else {
+                const studentQ = sdexNorm(sdexPick(match, ['student', 'name', 'studentName']));
+                const dateQ = sdexStr(match.date);
+                const timeQ = sdexStr(match.time);
+                if (!studentQ && !dateQ) return sdexResult('invalid', { message: '인터뷰 대상을 찾으려면 학생 이름이나 날짜가 필요합니다.' });
+                cands = docs.filter(x => {
+                    if (studentQ && !sdexNorm(x.student).includes(studentQ) && !sdexNorm(x.memo).includes(studentQ)) return false;
+                    if (dateQ && sdexStr(x.date) !== dateQ) return false;
+                    if (timeQ && sdexStr(x.time) !== timeQ) return false;
+                    return true;
+                });
+            }
+            if (!cands.length) return sdexResult('not_found', { message: `실제 상담·인터뷰 DB에서 조건에 맞는 기록을 찾지 못했습니다. (${action.targetLabel || '대상 미지정'})` });
+            if (cands.length > 1) return sdexResult('ambiguous', {
+                message: `조건에 맞는 인터뷰가 ${cands.length}건이라 자동으로 실행하지 않았습니다. 날짜·시간 등을 더 정확히 말씀해 주세요.`,
+                candidates: cands.map(x => sdexCand(`${x.student || '학생'} · ${x.date || '-'} ${x.time || ''}`, sdexInterviewFields(x)))
+            });
+            const r = cands[0];
+            if (action.op === 'delete') {
+                return sdexResult('ok', {
+                    target: { mode: 'delete', docId: r._id, record: r },
+                    display: { title: `${r.student || '학생'} · ${r.date || '-'} ${r.time || ''}`, fields: sdexInterviewFields(r) },
+                    changes: [{ key: '삭제', from: `${r.student || ''} ${r.date || ''} ${r.time || ''}`.trim(), to: '(DB에서 삭제)' }]
+                });
+            }
+            if (action.op === 'update') {
+                const labelMap = { student: '학생/학부모', target: '인터뷰 대상', date: '날짜', time: '시간', phone: '연락처', purpose: '상담 목적', memo: '메모', done: '상태' };
+                const changes = [];
+                const patch = {};
+                Object.keys(labelMap).forEach(k => {
+                    if (payload[k] === undefined) return;
+                    if (k === 'done') {
+                        const nv = sdexBool(payload.done);
+                        if (nv !== Boolean(r.done)) { changes.push({ key: '상태', from: r.done ? '상담 완료' : '예정', to: nv ? '상담 완료' : '예정' }); patch.done = nv; }
+                        return;
+                    }
+                    const nv = sdexStr(payload[k]);
+                    if (!nv) return;
+                    if (k === 'date' && !sdexValidDate(nv)) return;
+                    if (k === 'time' && !/^\d{1,2}:\d{2}$/.test(nv)) return;
+                    const normNew = k === 'time' ? nv.padStart(5, '0') : nv;
+                    if (sdexStr(r[k]) !== normNew) { changes.push({ key: labelMap[k], from: sdexStr(r[k]) || '-', to: normNew }); patch[k] = normNew; }
+                });
+                if (!changes.length) return sdexResult('invalid', { message: '현재 DB 값과 비교했을 때 실제로 바뀌는 내용이 없습니다.' });
+                return sdexResult('ok', {
+                    target: { mode: 'update', docId: r._id, record: r, patch },
+                    display: { title: `${r.student || '학생'} · ${r.date || '-'} ${r.time || ''}`, fields: sdexInterviewFields(r) },
+                    changes
+                });
+            }
+            return sdexResult('invalid', { message: '상담·인터뷰는 삭제·수정·추가만 지원합니다.' });
+        }
+        async function sdexExecInterview(action, card) {
+            const ddb = await sdexDbFor('interview');
+            const fs = firestoreMod;
+            const col = fs.collection(ddb, ...SDEX_PATHS.interviewCol);
+            const mode = card.target.mode;
+            if (mode === 'create') {
+                const rec = card.target.record;
+                const all = await sdexListCol(ddb, SDEX_PATHS.interviewCol);
+                const dup = all.find(x => sdexNorm(x.student) === sdexNorm(rec.student) && sdexStr(x.date) === sdexStr(rec.date) && sdexStr(x.time) === sdexStr(rec.time));
+                if (dup) throw Object.assign(new Error('실행 직전 확인에서 같은 일시의 인터뷰가 이미 DB에 있어 추가하지 않았습니다.'), { code: 'ALREADY_EXISTS' });
+                const newId = 'iv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+                const record = Object.assign({ id: newId }, rec, { createdAt: Date.now() });
+                await fs.setDoc(fs.doc(col, newId), record);
+                const back = await fs.getDoc(fs.doc(col, newId));
+                if (!back.exists()) throw Object.assign(new Error('등록 후 다시 읽었을 때 문서가 보이지 않습니다.'), { code: 'VERIFY_FAILED' });
+                return {
+                    action: 'CREATED', recordId: newId,
+                    title: `상담·인터뷰 추가 — ${record.student} (${record.date} ${record.time})`,
+                    summary: `${record.student} 학생·학부모 인터뷰(${record.date} ${record.time})가 실제 DB에 등록되었습니다.`,
+                    details: [`· 학생/학부모: ${record.student}`, `· 인터뷰 대상: ${record.target}`, `· 일시: ${record.date} ${record.time}`, `· 연락처: ${record.phone}`, `· 상담 목적: ${record.purpose}`, `· 메모: ${record.memo}`].join('\n'),
+                    meta: [{ key: '학생/학부모', value: record.student }, { key: '일시', value: `${record.date} ${record.time}` }, { key: '상태', value: '예정' }]
+                };
+            }
+            const docId = card.target.docId;
+            const ref = fs.doc(col, docId);
+            const snap = await fs.getDoc(ref);
+            if (!snap.exists()) throw Object.assign(new Error('실행 직전 다시 읽었을 때 대상 인터뷰 문서가 DB에 없습니다. 이미 삭제되었을 수 있습니다.'), { code: 'NOT_FOUND' });
+            const cur = snap.data() || {};
+            if (mode === 'delete') {
+                await fs.deleteDoc(ref);
+                const back = await fs.getDoc(ref);
+                if (back.exists()) throw Object.assign(new Error('삭제 후 다시 읽었을 때 문서가 아직 남아 있습니다.'), { code: 'VERIFY_FAILED' });
+                return {
+                    action: 'DELETED', recordId: docId,
+                    title: `상담·인터뷰 삭제 — ${cur.student || '학생'} (${cur.date || '-'} ${cur.time || ''})`.trim(),
+                    summary: `${cur.student || '학생'} 학생·학부모 인터뷰(${cur.date || '-'} ${cur.time || ''})가 실제 DB에서 삭제되었습니다.`,
+                    details: [`· 학생/학부모: ${cur.student || '-'}`, `· 일시: ${cur.date || '-'} ${cur.time || ''}`.trim(), `· 연락처: ${cur.phone || '연락처 미입력'}`, `· 상담 목적: ${cur.purpose || '-'}`, `· 메모: ${cur.memo || '특이사항 없음'}`].join('\n'),
+                    meta: [{ key: '학생/학부모', value: cur.student || '-' }, { key: '일시', value: `${cur.date || '-'} ${cur.time || ''}`.trim() }, { key: '상태', value: '삭제됨' }]
+                };
+            }
+            const patch = card.target.patch || {};
+            if (!Object.keys(patch).length) throw Object.assign(new Error('변경할 값이 없습니다.'), { code: 'NO_CHANGES' });
+            await fs.setDoc(ref, patch, { merge: true });
+            const back = await fs.getDoc(ref);
+            if (!back.exists()) throw Object.assign(new Error('수정 후 다시 읽었을 때 문서가 보이지 않습니다.'), { code: 'VERIFY_FAILED' });
+            const after = back.data() || {};
+            const mismatched = Object.keys(patch).filter(k => (k === 'done' ? Boolean(after.done) !== Boolean(patch.done) : sdexStr(after[k]) !== sdexStr(patch[k])));
+            if (mismatched.length) throw Object.assign(new Error('수정 후 다시 읽었을 때 값이 반영되지 않았습니다: ' + mismatched.join(', ')), { code: 'VERIFY_FAILED' });
+            const labelMap = { student: '학생/학부모', target: '인터뷰 대상', date: '날짜', time: '시간', phone: '연락처', purpose: '상담 목적', memo: '메모', done: '상태' };
+            const changesText = Object.keys(patch).map(k => `${labelMap[k] || k}: ${k === 'done' ? (cur.done ? '상담 완료' : '예정') + ' → ' + (patch.done ? '상담 완료' : '예정') : (sdexStr(cur[k]) || '-') + ' → ' + sdexStr(patch[k])}`).join(' / ');
+            return {
+                action: 'UPDATED', recordId: docId,
+                title: `상담·인터뷰 수정 — ${after.student || cur.student || '학생'} (${after.date || '-'} ${after.time || ''})`.trim(),
+                summary: `${after.student || cur.student || '학생'} 학생·학부모 인터뷰 정보가 수정되었습니다. (${changesText})`,
+                details: [`· 학생/학부모: ${after.student || '-'}`, `· 일시: ${after.date || '-'} ${after.time || ''}`.trim(), `· 변경: ${changesText}`].join('\n'),
+                meta: [{ key: '학생/학부모', value: after.student || '-' }, { key: '변경', value: sdexTrunc(changesText, 120) }]
+            };
+        }
+
+        // ---------------------------------------------------------------
+        // 2) timetable (sea-timetable: artifacts/seattle-english-timetable/public/data/classes)
+        // ---------------------------------------------------------------
+        function sdexTimetableFields(r) {
+            return [
+                { key: '요일', value: (sdexStr(r.day) || '-') + '요일' },
+                { key: '시간', value: `${sdexStr(r.start) || '--:--'}~${sdexStr(r.end) || '--:--'}` },
+                { key: '반', value: sdexStr(r.name) || '-' },
+                { key: '메모', value: sdexStr(r.note) || '없음' },
+                { key: '색상', value: sdexStr(r.color) || '-' },
+                { key: '문서 ID', value: sdexStr(r._id) || '-' }
+            ];
+        }
+        async function sdexResolveTimetable(action) {
+            if (action.op === 'create') return sdexResult('invalid', { message: '시간표 수업 추가는 시간표 앱에서 해 주세요. (삭제·수정만 지원)' });
+            const match = action.match || {};
+            const payload = action.payload || {};
+            const ddb = await sdexDbFor('timetable');
+            const docs = await sdexListCol(ddb, SDEX_PATHS.timetableCol);
+            const docId = sdexStr(sdexPick(match, ['docId', 'id']));
+            let cands = [];
+            if (docId) {
+                cands = docs.filter(x => x._id === docId);
+            } else {
+                const nameQ = sdexNorm(sdexPick(match, ['name', 'className', 'class', '반']));
+                const dayQ = sdexStr(sdexPick(match, ['day', '요일']));
+                const startQ = sdexStr(match.start);
+                if (!nameQ && !dayQ) return sdexResult('invalid', { message: '시간표 수업을 찾으려면 반 이름이나 요일이 필요합니다.' });
+                cands = docs.filter(x => {
+                    if (nameQ && !sdexNorm(x.name).includes(nameQ) && !nameQ.includes(sdexNorm(x.name))) return false;
+                    if (dayQ && sdexStr(x.day) !== dayQ) return false;
+                    if (startQ && sdexStr(x.start) !== startQ) return false;
+                    return true;
+                });
+            }
+            if (!cands.length) return sdexResult('not_found', { message: `실제 시간표 DB에서 조건에 맞는 수업을 찾지 못했습니다. (${action.targetLabel || '대상 미지정'})` });
+            if (cands.length > 1) return sdexResult('ambiguous', {
+                message: `조건에 맞는 시간표 수업이 ${cands.length}개라 자동으로 실행하지 않았습니다. 요일·시작 시간을 더 정확히 말씀해 주세요.`,
+                candidates: cands.map(x => sdexCand(`${x.day || '-'}요일 ${x.start || '--:--'}~${x.end || '--:--'} ${x.name || ''}`, sdexTimetableFields(x)))
+            });
+            const r = cands[0];
+            if (action.op === 'delete') {
+                return sdexResult('ok', {
+                    target: { mode: 'delete', docId: r._id, record: r },
+                    display: { title: `${r.day || '-'}요일 ${r.start || '--:--'}~${r.end || '--:--'} ${r.name || ''}`, fields: sdexTimetableFields(r) },
+                    changes: [{ key: '삭제', from: `${r.day || ''}요일 ${r.start || ''}~${r.end || ''} ${r.name || ''}`.trim(), to: '(DB에서 삭제)' }]
+                });
+            }
+            if (action.op === 'update') {
+                const labelMap = { name: '반', day: '요일', start: '시작', end: '종료', note: '메모', color: '색상' };
+                const changes = []; const patch = {};
+                Object.keys(labelMap).forEach(k => {
+                    if (payload[k] === undefined) return;
+                    const nv = sdexStr(payload[k]);
+                    if (k === 'note') {
+                        if (nv === sdexStr(r.note)) return;
+                        changes.push({ key: '메모', from: sdexStr(r.note) || '(없음)', to: nv || '(없음)' });
+                        patch.note = nv; return;
+                    }
+                    if (!nv) return;
+                    if (k === 'day' && !/^[월화수목금토일]$/.test(nv)) return;
+                    if ((k === 'start' || k === 'end') && !sdexValidTime(nv)) return;
+                    if (sdexStr(r[k]) === nv) return;
+                    changes.push({ key: labelMap[k], from: sdexStr(r[k]) || '-', to: nv });
+                    patch[k] = nv;
+                });
+                if (!changes.length) return sdexResult('invalid', { message: '현재 시간표 값과 비교했을 때 실제로 바뀌는 내용이 없습니다.' });
+                return sdexResult('ok', {
+                    target: { mode: 'update', docId: r._id, record: r, patch },
+                    display: { title: `${r.day || '-'}요일 ${r.start || '--:--'}~${r.end || '--:--'} ${r.name || ''}`, fields: sdexTimetableFields(r) },
+                    changes
+                });
+            }
+            return sdexResult('invalid', { message: '시간표는 삭제·수정만 지원합니다.' });
+        }
+        async function sdexExecTimetable(action, card) {
+            const ddb = await sdexDbFor('timetable');
+            const fs = firestoreMod;
+            const ref = fs.doc(ddb, ...SDEX_PATHS.timetableCol, card.target.docId);
+            const snap = await fs.getDoc(ref);
+            if (!snap.exists()) throw Object.assign(new Error('실행 직전 다시 읽었을 때 대상 수업 문서가 DB에 없습니다.'), { code: 'NOT_FOUND' });
+            const cur = snap.data() || {};
+            if (card.target.mode === 'delete') {
+                await fs.deleteDoc(ref);
+                const back = await fs.getDoc(ref);
+                if (back.exists()) throw Object.assign(new Error('삭제 후 다시 읽었을 때 문서가 아직 남아 있습니다.'), { code: 'VERIFY_FAILED' });
+                return {
+                    action: 'DELETED', recordId: card.target.docId,
+                    title: `시간표 수업 삭제 — ${cur.day || '-'}요일 ${cur.start || '--:--'}~${cur.end || '--:--'} ${cur.name || ''}`,
+                    summary: `${cur.day || '-'}요일 ${cur.start || '--:--'}~${cur.end || '--:--'} ${cur.name || ''} 수업이 실제 시간표 DB에서 삭제되었습니다.`,
+                    details: [`· 요일: ${cur.day || '-'}요일`, `· 시간: ${cur.start || '--:--'}~${cur.end || '--:--'}`, `· 반: ${cur.name || '-'}`, `· 메모: ${cur.note || '없음'}`].join('\n'),
+                    meta: [{ key: '요일', value: `${cur.day || '-'}요일` }, { key: '시간', value: `${cur.start || '--:--'}~${cur.end || '--:--'}` }, { key: '반', value: cur.name || '-' }]
+                };
+            }
+            const patch = card.target.patch || {};
+            if (!Object.keys(patch).length) throw Object.assign(new Error('변경할 값이 없습니다.'), { code: 'NO_CHANGES' });
+            await fs.setDoc(ref, Object.assign({}, patch, { updatedAt: Date.now() }), { merge: true });
+            const back = await fs.getDoc(ref);
+            const after = back.exists() ? (back.data() || {}) : {};
+            const mismatched = Object.keys(patch).filter(k => sdexStr(after[k]) !== sdexStr(patch[k]));
+            if (mismatched.length) throw Object.assign(new Error('수정 후 다시 읽었을 때 값이 반영되지 않았습니다: ' + mismatched.join(', ')), { code: 'VERIFY_FAILED' });
+            const labelMap = { name: '반', day: '요일', start: '시작', end: '종료', note: '메모', color: '색상' };
+            const changesText = Object.keys(patch).map(k => `${labelMap[k] || k}: ${sdexStr(cur[k]) || '(없음)'} → ${sdexStr(patch[k]) || '(없음)'}`).join(' / ');
+            return {
+                action: 'UPDATED', recordId: card.target.docId,
+                title: `시간표 수업 수정 — ${after.day || cur.day || '-'}요일 ${after.start || cur.start || '--:--'}~${after.end || cur.end || '--:--'} ${after.name || cur.name || ''}`,
+                summary: `${after.day || cur.day || '-'}요일 ${after.name || cur.name || ''} 수업이 수정되었습니다. (${changesText})`,
+                details: [`· 요일: ${after.day || '-'}요일`, `· 시간: ${after.start || '--:--'}~${after.end || '--:--'}`, `· 반: ${after.name || '-'}`, `· 변경: ${changesText}`].join('\n'),
+                meta: [{ key: '요일', value: `${after.day || '-'}요일` }, { key: '시간', value: `${after.start || '--:--'}~${after.end || '--:--'}` }, { key: '변경', value: sdexTrunc(changesText, 120) }]
+            };
+        }
+
+        // ---------------------------------------------------------------
+        // 3) homework (seattlegi: progress · selfHomework · assignments)
+        // ---------------------------------------------------------------
+        async function sdexHomeworkRoster() {
+            const snap = await firestoreMod.getDoc(firestoreMod.doc(db, 'settings', 'classData'));
+            return snap.exists() ? (snap.data() || {}) : {};
+        }
+        function sdexHomeworkFields(o) {
+            const f = [
+                { key: '반(학년)', value: o.grade || '-' },
+                { key: '학생', value: o.name || '-' },
+                { key: '주차', value: (o.satKey || '-') + ' 주차' }
+            ];
+            if (o.kind === 'self') {
+                f.push({ key: '영역', value: o.sub === 'Etc' ? '기타(Etc)' : (o.sub || '-') });
+                f.push({ key: '현재 완료', value: o.curDone ? '완료(O)' : '미완료(X)' });
+                f.push({ key: '현재 내용', value: sdexTrunc(o.curText, 160) || '(없음)' });
+            } else if (o.kind === 'elem') {
+                f.push({ key: '요일', value: SDEX_DAY_KO[o.dayKey] || o.dayKey || '-' });
+                f.push({ key: '항목', value: o.itemText ? sdexTrunc(o.itemText, 160) : '(요일 전체 체크)' });
+                f.push({ key: '현재 상태', value: o.curDone ? '완료(O)' : '미완료(X)' });
+            } else if (o.kind === 'assignment') {
+                f.push({ key: '요일', value: SDEX_DAY_KO[o.dayKey] || o.dayKey || '-' });
+                f.push({ key: '항목', value: sdexTrunc(o.itemText, 200) });
+            }
+            return f;
+        }
+        async function sdexResolveHomework(action) {
+            const match = action.match || {};
+            const payload = action.payload || {};
+            const gradeRaw = sdexStr(sdexPick(match, ['grade', 'cls', 'className', '반']));
+            const nameRaw = sdexStr(sdexPick(match, ['name', 'student', 'studentName']));
+            if (!gradeRaw || !nameRaw) return sdexResult('invalid', { message: '숙제 대상을 찾으려면 학년(예: 중2, 초6)과 학생 이름이 필요합니다.' });
+            const roster = await sdexHomeworkRoster();
+            const grades = Object.keys(roster);
+            let grade = grades.find(g => sdexNorm(g) === sdexNorm(gradeRaw));
+            if (!grade) return sdexResult('invalid', { message: `숙제 명단(settings/classData)에서 학년 '${gradeRaw}'을 찾지 못했습니다.` });
+            const names = Array.isArray(roster[grade]) ? roster[grade] : [];
+            const canonical = names.find(n => sdexNorm(n) === sdexNorm(nameRaw)) || names.find(n => sdexNorm(n).includes(sdexNorm(nameRaw)));
+            if (!canonical) return sdexResult('invalid', { message: `숙제 명단의 ${grade} 학생 중에서 '${nameRaw}'을 찾지 못했습니다. (${names.join(', ') || '등록된 학생 없음'})` });
+            const weekRaw = sdexStr(sdexPick(match, ['satKey', 'weekKey', 'week']));
+            const weekMatch = /(\d{4}-\d{2}-\d{2})/.exec(weekRaw);
+            let satKey = weekMatch ? weekMatch[1] : '';
+            if (!satKey) {
+                const dateStrRaw = sdexStr(sdexPick(match, ['date', 'dayDate'])) || sdexTodayKey();
+                const dateM = /(\d{4}-\d{2}-\d{2})/.exec(dateStrRaw);
+                const dateStr = dateM ? dateM[1] : dateStrRaw;
+                if (!sdexValidDate(dateStr)) return sdexResult('invalid', { message: '주차(date/satKey)가 YYYY-MM-DD 형식이 아닙니다.' });
+                satKey = sdexWeekSatKey(dateStr);
+            }
+            if (!sdexValidDate(satKey)) return sdexResult('invalid', { message: '주차 키(satKey)가 YYYY-MM-DD 형식이 아닙니다.' });
+            const fs = firestoreMod;
+            const secondary = /^[중고]/.test(grade);
+
+            if (action.op === 'delete') {
+                const dayKey = sdexDayKey(sdexPick(match, ['day', 'dayKey', '요일']));
+                if (!dayKey) return sdexResult('invalid', { message: '삭제할 과제가 있는 요일(예: 토)이 필요합니다.' });
+                const assignId = `${grade}_${satKey}`;
+                const snap = await fs.getDoc(fs.doc(db, 'assignments', assignId));
+                if (!snap.exists()) return sdexResult('not_found', { message: `실제 숙제 DB에 ${grade} ${satKey} 주차 과제 문서가 없습니다.` });
+                const data = snap.data() || {};
+                const rawArr = data[dayKey];
+                const arr = Array.isArray(rawArr) ? rawArr.map(x => String(x)) : (typeof rawArr === 'string' && rawArr.trim() ? rawArr.split('\n').map(s => s.trim()).filter(Boolean) : []);
+                const idxRaw = sdexPick(match, ['itemIndex', 'index', 'idx']);
+                const kw = sdexNorm(sdexPick(match, ['item', 'itemText', 'keyword', 'text']));
+                let hits = [];
+                if (idxRaw !== '' && Number.isInteger(Number(idxRaw))) {
+                    const i = Number(idxRaw);
+                    if (i >= 0 && i < arr.length) hits = [{ idx: i, text: arr[i] }];
+                } else if (kw) {
+                    hits = arr.map((t, i) => ({ idx: i, text: t })).filter(x => sdexNorm(x.text).includes(kw));
+                } else {
+                    return sdexResult('invalid', { message: '삭제할 과제 항목(item 또는 itemIndex)을 정확히 지정해 주세요. (전체 요일 삭제 금지)' });
+                }
+                if (!hits.length) return sdexResult('not_found', { message: `${grade} ${satKey} 주차 ${SDEX_DAY_KO[dayKey]} 과제에서 해당 항목을 찾지 못했습니다.` });
+                if (hits.length > 1) return sdexResult('ambiguous', {
+                    message: `해당 요일에 비슷한 과제 항목이 ${hits.length}개라 자동으로 실행하지 않았습니다. 항목을 더 정확히 말씀해 주세요.`,
+                    candidates: hits.map(h => sdexCand(`${h.idx + 1}. ${h.text}`, [{ key: '요일', value: SDEX_DAY_KO[dayKey] }, { key: '순번', value: String(h.idx + 1) }]))
+                });
+                const hit = hits[0];
+                return sdexResult('ok', {
+                    target: { kind: 'assignment', mode: 'delete', assignId, dayKey, idx: hit.idx, itemText: hit.text, grade, name: canonical, satKey },
+                    display: { title: `${grade} ${canonical} · ${satKey} 주차 ${SDEX_DAY_KO[dayKey]} 과제 삭제`, fields: sdexHomeworkFields({ kind: 'assignment', grade, name: canonical, satKey, dayKey, itemText: hit.text }) },
+                    changes: [{ key: '과제 삭제', from: `${hit.idx + 1}. ${hit.text}`, to: '(과제 목록에서 삭제)' }]
+                });
+            }
+            if (action.op !== 'update') return sdexResult('invalid', { message: '숙제는 체크/내용 수정(update)과 과제 삭제(delete)만 지원합니다.' });
+
+            if (secondary) {
+                const sub = sdexSubject(sdexPick(match, ['subject', 'sub', 'area', '과목', '영역']));
+                if (!sub) return sdexResult('invalid', { message: '중·고등부 영역별 숙제는 과목(Reading/Listening/Grammar/Voca/Etc)이 필요합니다.' });
+                const docId = `${grade}_${canonical}_${satKey}`;
+                const snap = await fs.getDoc(fs.doc(db, 'selfHomework', docId));
+                const data = snap.exists() ? (snap.data() || {}) : {};
+                const cur = (data[sub] && typeof data[sub] === 'object') ? data[sub] : { text: '', done: false };
+                const curText = sdexStr(cur.text); const curDone = Boolean(cur.done);
+                const next = { text: curText, done: curDone };
+                let changed = false;
+                if (payload.done !== undefined) { const nd = sdexBool(payload.done); if (nd !== curDone) { next.done = nd; changed = true; } }
+                if (payload.text !== undefined) { const nt = String(payload.text); if (sdexStr(nt) !== curText) { next.text = nt; changed = true; } }
+                if (!changed) return sdexResult('invalid', { message: '현재 DB 값과 비교했을 때 실제로 바뀌는 숙제 값이 없습니다.' });
+                const changes = [];
+                if (next.done !== curDone) changes.push({ key: '완료 상태', from: curDone ? '완료(O)' : '미완료(X)', to: next.done ? '완료(O)' : '미완료(X)' });
+                if (sdexStr(next.text) !== curText) changes.push({ key: '숙제 내용', from: curText || '(없음)', to: sdexStr(next.text) || '(없음)' });
+                return sdexResult('ok', {
+                    target: { kind: 'self', mode: 'update', docId, sub, grade, name: canonical, satKey, next, cur: { text: curText, done: curDone } },
+                    display: { title: `${grade} ${canonical} · ${satKey} 주차 ${sub === 'Etc' ? '기타(Etc)' : sub} 숙제`, fields: sdexHomeworkFields({ kind: 'self', grade, name: canonical, satKey, sub, curDone, curText }) },
+                    changes
+                });
+            }
+            // 초등부: progress/{grade}_{name}_{satKey} 의 요일/항목 체크
+            const dayKey = sdexDayKey(sdexPick(match, ['day', 'dayKey', '요일']));
+            if (!dayKey) return sdexResult('invalid', { message: '초등부 숙제는 요일(예: 토)이 필요합니다.' });
+            if (payload.done === undefined) return sdexResult('invalid', { message: '초등부 숙제 체크는 바꿀 값(done: true/false)이 필요합니다.' });
+            const assignSnap = await fs.getDoc(fs.doc(db, 'assignments', `${grade}_${satKey}`));
+            const assignData = assignSnap.exists() ? (assignSnap.data() || {}) : {};
+            const rawArr = assignData[dayKey];
+            const arr = Array.isArray(rawArr) ? rawArr.map(x => String(x)) : (typeof rawArr === 'string' && rawArr.trim() ? rawArr.split('\n').map(s => s.trim()).filter(Boolean) : []);
+            const idxRaw = sdexPick(match, ['itemIndex', 'index', 'idx']);
+            const kw = sdexNorm(sdexPick(match, ['item', 'itemText', 'keyword']));
+            let idx = -1;
+            if (idxRaw !== '' && Number.isInteger(Number(idxRaw))) {
+                idx = Number(idxRaw);
+                if (idx < 0 || idx >= arr.length) return sdexResult('not_found', { message: `${SDEX_DAY_KO[dayKey]} 과제 ${Number(idxRaw) + 1}번 항목이 없습니다. (등록된 항목 ${arr.length}개)` });
+            } else if (kw) {
+                const hits = arr.map((t, i) => ({ i, t })).filter(x => sdexNorm(x.t).includes(kw));
+                if (!hits.length) return sdexResult('not_found', { message: `${SDEX_DAY_KO[dayKey]} 과제에서 '${sdexStr(sdexPick(match, ['item', 'itemText', 'keyword']))}' 항목을 찾지 못했습니다.` });
+                if (hits.length > 1) return sdexResult('ambiguous', {
+                    message: `${SDEX_DAY_KO[dayKey]} 과제에 비슷한 항목이 ${hits.length}개라 자동으로 실행하지 않았습니다. 항목을 더 정확히 말씀해 주세요.`,
+                    candidates: hits.map(h => sdexCand(`${h.i + 1}. ${h.t}`, [{ key: '요일', value: SDEX_DAY_KO[dayKey] }, { key: '순번', value: String(h.i + 1) }]))
+                });
+                idx = hits[0].i;
+            } else if (arr.length > 0) {
+                return sdexResult('invalid', { message: `${SDEX_DAY_KO[dayKey]} 과제가 ${arr.length}개라 어떤 항목인지(item 또는 itemIndex) 지정해 주세요.` });
+            }
+            const progressId = `${grade}_${canonical}_${satKey}`;
+            const pSnap = await fs.getDoc(fs.doc(db, 'progress', progressId));
+            const pData = pSnap.exists() ? (pSnap.data() || {}) : {};
+            const key = idx >= 0 ? `${dayKey}_${idx}` : dayKey;
+            const curVal = pData[key] !== undefined ? Boolean(pData[key]) : (idx >= 0 ? Boolean(pData[dayKey]) : false);
+            const newVal = sdexBool(payload.done);
+            if (curVal === newVal) return sdexResult('invalid', { message: `현재 DB 값이 이미 ${newVal ? '완료(O)' : '미완료(X)'} 상태라 바뀌는 내용이 없습니다.` });
+            const patch = {};
+            patch[key] = newVal;
+            if (idx >= 0 && arr.length > 0) {
+                patch[dayKey] = arr.every((_, i) => { if (i === idx) return newVal; const v = pData[`${dayKey}_${i}`]; return v !== undefined ? Boolean(v) : Boolean(pData[dayKey]); });
+            }
+            const itemText = idx >= 0 ? arr[idx] : '';
+            return sdexResult('ok', {
+                target: { kind: 'elem', mode: 'update', docId: progressId, key, dayKey, idx, itemText, grade, name: canonical, satKey, patch, curDone: curVal },
+                display: { title: `${grade} ${canonical} · ${satKey} 주차 ${SDEX_DAY_KO[dayKey]} 숙제 ${idx >= 0 ? (idx + 1) + '번' : '(요일 전체)'}`, fields: sdexHomeworkFields({ kind: 'elem', grade, name: canonical, satKey, dayKey, itemText, curDone: curVal }) },
+                changes: [{ key: '완료 상태', from: curVal ? '완료(O)' : '미완료(X)', to: newVal ? '완료(O)' : '미완료(X)' }]
+            });
+        }
+        async function sdexExecHomework(action, card) {
+            const fs = firestoreMod;
+            const t = card.target;
+            if (t.kind === 'assignment') {
+                const ref = fs.doc(db, 'assignments', t.assignId);
+                const snap = await fs.getDoc(ref);
+                if (!snap.exists()) throw Object.assign(new Error('실행 직전 다시 읽었을 때 과제 문서가 DB에 없습니다.'), { code: 'NOT_FOUND' });
+                const data = snap.data() || {};
+                const rawArr = data[t.dayKey];
+                const arr = Array.isArray(rawArr) ? rawArr.map(x => String(x)) : (typeof rawArr === 'string' && rawArr.trim() ? rawArr.split('\n').map(s => s.trim()).filter(Boolean) : []);
+                let idx = t.idx;
+                if (arr[idx] !== t.itemText) idx = arr.findIndex(x => x === t.itemText);
+                if (idx < 0) throw Object.assign(new Error('실행 직전 다시 읽었을 때 삭제할 과제 항목이 보이지 않습니다. 이미 바뀌었을 수 있습니다.'), { code: 'NOT_FOUND' });
+                const newArr = arr.filter((_, i) => i !== idx);
+                await fs.setDoc(ref, { [t.dayKey]: newArr, updatedAt: new Date().toISOString() }, { merge: true });
+                const back = await fs.getDoc(ref);
+                const afterArr = (back.exists() ? (back.data() || {}) : {})[t.dayKey];
+                if (!Array.isArray(afterArr) || afterArr.length !== newArr.length || afterArr.includes(t.itemText)) throw Object.assign(new Error('과제 삭제 후 다시 읽었을 때 목록이 반영되지 않았습니다.'), { code: 'VERIFY_FAILED' });
+                return {
+                    action: 'DELETED', recordId: t.assignId,
+                    title: `숙제 과제 삭제 — ${t.grade} ${t.satKey} 주차 ${SDEX_DAY_KO[t.dayKey]} (${idx + 1}. ${sdexTrunc(t.itemText, 40)})`,
+                    summary: `${t.grade} ${t.satKey} 주차 ${SDEX_DAY_KO[t.dayKey]} 과제에서 '${sdexTrunc(t.itemText, 60)}' 항목이 삭제되었습니다. (남은 항목 ${newArr.length}개)`,
+                    details: [`· 반: ${t.grade}`, `· 주차: ${t.satKey} 주차`, `· 요일: ${SDEX_DAY_KO[t.dayKey]}`, `· 삭제 항목: ${t.itemText}`, `· 남은 항목: ${newArr.length}개`, '· 참고: 학생별 완료 체크(progress)는 항목 순번 기준이므로 앱에서 다시 확인이 필요할 수 있습니다.'].join('\n'),
+                    meta: [{ key: '반', value: t.grade }, { key: '주차', value: `${t.satKey} 주차` }, { key: '요일', value: SDEX_DAY_KO[t.dayKey] }, { key: '삭제 항목', value: sdexTrunc(t.itemText, 80) }]
+                };
+            }
+            if (t.kind === 'self') {
+                const ref = fs.doc(db, 'selfHomework', t.docId);
+                const snap = await fs.getDoc(ref);
+                const data = snap.exists() ? (snap.data() || {}) : {};
+                const cur = (data[t.sub] && typeof data[t.sub] === 'object') ? data[t.sub] : { text: '', done: false };
+                const next = { text: t.next.text, done: Boolean(t.next.done) };
+                await fs.setDoc(ref, { [t.sub]: next }, { merge: true });
+                const back = await fs.getDoc(ref);
+                const after = back.exists() ? ((back.data() || {})[t.sub] || {}) : {};
+                if (sdexStr(after.text) !== sdexStr(next.text) || Boolean(after.done) !== Boolean(next.done)) throw Object.assign(new Error('숙제 수정 후 다시 읽었을 때 값이 반영되지 않았습니다.'), { code: 'VERIFY_FAILED' });
+                const subLabel = t.sub === 'Etc' ? '기타(Etc)' : t.sub;
+                const changes = [];
+                if (Boolean(cur.done) !== Boolean(next.done)) changes.push(`완료 ${cur.done ? 'O' : 'X'} → ${next.done ? 'O' : 'X'}`);
+                if (sdexStr(cur.text) !== sdexStr(next.text)) changes.push(`내용 '${sdexTrunc(cur.text, 40) || '(없음)'}' → '${sdexTrunc(next.text, 40) || '(없음)'}'`);
+                return {
+                    action: 'UPDATED', recordId: t.docId,
+                    title: `숙제 수정 — ${t.grade} ${t.name} · ${t.satKey} 주차 ${subLabel}`,
+                    summary: `${t.grade} ${t.name} 학생의 ${t.satKey} 주차 ${subLabel} 숙제가 수정되었습니다. (${changes.join(' / ')})`,
+                    details: [`· 반: ${t.grade}`, `· 학생: ${t.name}`, `· 주차: ${t.satKey} 주차`, `· 영역: ${subLabel}`, `· 상태: ${next.done ? '완료(O)' : '미완료(X)'}`, `· 내용: ${sdexTrunc(next.text, 200) || '(없음)'}`, `· 변경: ${changes.join(' / ')}`].join('\n'),
+                    meta: [{ key: '반', value: t.grade }, { key: '학생', value: t.name }, { key: '영역', value: subLabel }, { key: '상태', value: next.done ? '완료(O)' : '미완료(X)' }]
+                };
+            }
+            // 초등부 progress
+            const ref = fs.doc(db, 'progress', t.docId);
+            const snap = await fs.getDoc(ref);
+            const before = snap.exists() ? (snap.data() || {}) : {};
+            await fs.setDoc(ref, t.patch, { merge: true });
+            const back = await fs.getDoc(ref);
+            const after = back.exists() ? (back.data() || {}) : {};
+            const bad = Object.keys(t.patch).filter(k => Boolean(after[k]) !== Boolean(t.patch[k]));
+            if (bad.length) throw Object.assign(new Error('숙제 체크 후 다시 읽었을 때 값이 반영되지 않았습니다: ' + bad.join(', ')), { code: 'VERIFY_FAILED' });
+            const newVal = Boolean(t.patch[t.key]);
+            return {
+                action: 'UPDATED', recordId: t.docId,
+                title: `초등부 숙제 체크 — ${t.grade} ${t.name} · ${t.satKey} 주차 ${SDEX_DAY_KO[t.dayKey]}${t.idx >= 0 ? ' ' + (t.idx + 1) + '번' : ''}`,
+                summary: `${t.grade} ${t.name} 학생의 ${SDEX_DAY_KO[t.dayKey]} 숙제${t.itemText ? ` '${sdexTrunc(t.itemText, 60)}'` : ''}가 ${newVal ? '완료(O)' : '미완료(X)'}로 변경되었습니다.`,
+                details: [`· 반: ${t.grade}`, `· 학생: ${t.name}`, `· 주차: ${t.satKey} 주차`, `· 요일: ${SDEX_DAY_KO[t.dayKey]}`, ...(t.itemText ? [`· 항목: ${t.itemText}`] : []), `· 변경: ${t.curDone ? '완료(O)' : '미완료(X)'} → ${newVal ? '완료(O)' : '미완료(X)'}`].join('\n'),
+                meta: [{ key: '반', value: t.grade }, { key: '학생', value: t.name }, { key: '요일', value: SDEX_DAY_KO[t.dayKey] }, { key: '상태', value: newVal ? '완료(O)' : '미완료(X)' }]
+            };
+        }
+
+        // ---------------------------------------------------------------
+        // 4) classschedule (sea-timetable: .../store_v4/main_data → store.{middle|high}.logs)
+        // ---------------------------------------------------------------
+        function sdexDivLabel(d) { return d === 'middle' ? '중등부' : (d === 'high' ? '고등부' : d); }
+        function sdexClassscheduleFields(div, lg) {
+            return [
+                { key: '구분', value: sdexDivLabel(div) },
+                { key: '반', value: sdexStr(lg.className) || '-' },
+                { key: '과목', value: sdexStr(lg.subject) || '-' },
+                { key: '날짜', value: sdexStr(lg.date) || '-' },
+                { key: '진도', value: sdexTrunc(lg.progress, 200) || '(내용 없음)' },
+                { key: '숙제/메모', value: sdexTrunc(lg.homework, 160) || '없음' },
+                { key: '기록 ID', value: sdexStr(lg.id) || '-' }
+            ];
+        }
+        async function sdexReadClassschedule(ddb) {
+            const snap = await firestoreMod.getDoc(firestoreMod.doc(ddb, ...SDEX_PATHS.classscheduleDoc));
+            if (!snap.exists()) return null;
+            return snap.data() || null;
+        }
+        async function sdexResolveClassSchedule(action) {
+            if (action.op === 'create') return sdexResult('invalid', { message: '수업 진도 기록 추가는 수업 일정/진도 앱에서 해 주세요. (삭제·수정만 지원)' });
+            const match = action.match || {};
+            const payload = action.payload || {};
+            const ddb = await sdexDbFor('classschedule');
+            const docData = await sdexReadClassschedule(ddb);
+            if (!docData || !docData.store) return sdexResult('not_found', { message: '실제 수업 일정/진도 DB(store_v4/main_data)를 찾지 못했습니다.' });
+            const logId = sdexStr(sdexPick(match, ['logId', 'id']));
+            const divRaw = sdexNorm(sdexPick(match, ['division', 'div', '구분']));
+            let divFilter = '';
+            if (/중등|middle|^중$/.test(divRaw)) divFilter = 'middle';
+            if (/고등|high|^고$/.test(divRaw)) divFilter = 'high';
+            const clsQ = sdexNorm(sdexPick(match, ['className', 'class', '반']));
+            const subjQ = sdexStr(sdexPick(match, ['subject', '과목']));
+            const dateQ = sdexStr(match.date);
+            const progQ = sdexNorm(sdexPick(match, ['progress', 'progressKeyword', 'keyword', '진도']));
+            if (!logId && !clsQ && !subjQ && !progQ) return sdexResult('invalid', { message: '수업 진도 기록을 찾으려면 반·과목·날짜·진도 중 하나 이상이 필요합니다.' });
+            const hits = [];
+            ['middle', 'high'].forEach(div => {
+                if (divFilter && divFilter !== div) return;
+                const logs = Array.isArray(docData.store[div] && docData.store[div].logs) ? docData.store[div].logs : [];
+                logs.forEach((lg, i) => {
+                    if (!lg || typeof lg !== 'object') return;
+                    if (logId) { if (sdexStr(lg.id) !== logId) return; }
+                    else {
+                        if (clsQ && !sdexNorm(lg.className).includes(clsQ) && !clsQ.includes(sdexNorm(lg.className))) return;
+                        if (subjQ && sdexNorm(lg.subject) !== sdexNorm(subjQ)) return;
+                        if (dateQ && sdexStr(lg.date) !== dateQ) return;
+                        if (progQ && !sdexNorm(lg.progress).includes(progQ)) return;
+                    }
+                    hits.push({ div, idx: i, log: lg });
+                });
+            });
+            if (!hits.length) return sdexResult('not_found', { message: `실제 수업 진도 DB에서 조건에 맞는 기록을 찾지 못했습니다. (${action.targetLabel || '대상 미지정'})` });
+            if (hits.length > 1) return sdexResult('ambiguous', {
+                message: `조건에 맞는 수업 진도 기록이 ${hits.length}건이라 자동으로 실행하지 않았습니다. 날짜·반·과목을 더 정확히 말씀해 주세요.`,
+                candidates: hits.map(h => sdexCand(`${sdexDivLabel(h.div)} ${h.log.className || ''} · ${h.log.subject || ''} · ${h.log.date || '-'} — ${sdexTrunc(h.log.progress, 60)}`, sdexClassscheduleFields(h.div, h.log)))
+            });
+            const hit = hits[0];
+            if (action.op === 'delete') {
+                return sdexResult('ok', {
+                    target: { mode: 'delete', division: hit.div, logId: hit.log.id, record: hit.log },
+                    display: { title: `${sdexDivLabel(hit.div)} ${hit.log.className || ''} · ${hit.log.subject || ''} (${hit.log.date || '-'})`, fields: sdexClassscheduleFields(hit.div, hit.log) },
+                    changes: [{ key: '삭제', from: `${hit.log.date || ''} ${hit.log.className || ''} ${hit.log.subject || ''} — ${sdexTrunc(hit.log.progress, 60)}`.trim(), to: '(진도 목록에서 삭제)' }]
+                });
+            }
+            if (action.op === 'update') {
+                const labelMap = { className: '반', subject: '과목', date: '날짜', progress: '진도', homework: '숙제/메모' };
+                const changes = []; const patch = {};
+                Object.keys(labelMap).forEach(k => {
+                    if (payload[k] === undefined) return;
+                    const nv = k === 'homework' ? String(payload.homework) : sdexStr(payload[k]);
+                    if (k === 'date' && !sdexValidDate(nv)) return;
+                    if (k === 'homework') { if (String(hit.log.homework || '') === nv) return; }
+                    else if (sdexStr(hit.log[k]) === nv) return;
+                    changes.push({ key: labelMap[k], from: k === 'homework' ? (sdexStr(hit.log.homework) || '(없음)') : (sdexStr(hit.log[k]) || '-'), to: k === 'homework' ? (sdexStr(nv) || '(없음)') : (nv || '-') });
+                    patch[k] = nv;
+                });
+                if (!changes.length) return sdexResult('invalid', { message: '현재 진도 기록과 비교했을 때 실제로 바뀌는 내용이 없습니다.' });
+                return sdexResult('ok', {
+                    target: { mode: 'update', division: hit.div, logId: hit.log.id, record: hit.log, patch },
+                    display: { title: `${sdexDivLabel(hit.div)} ${hit.log.className || ''} · ${hit.log.subject || ''} (${hit.log.date || '-'})`, fields: sdexClassscheduleFields(hit.div, hit.log) },
+                    changes
+                });
+            }
+            return sdexResult('invalid', { message: '수업 진도는 삭제·수정만 지원합니다.' });
+        }
+        async function sdexExecClassSchedule(action, card) {
+            const ddb = await sdexDbFor('classschedule');
+            const fs = firestoreMod;
+            const ref = fs.doc(ddb, ...SDEX_PATHS.classscheduleDoc);
+            const snap = await fs.getDoc(ref);
+            if (!snap.exists()) throw Object.assign(new Error('실행 직전 다시 읽었을 때 수업 진도 문서가 DB에 없습니다.'), { code: 'NOT_FOUND' });
+            const data = snap.data() || {};
+            if (!data.store || typeof data.store !== 'object') throw Object.assign(new Error('store_v4/main_data에 store 데이터가 없습니다.'), { code: 'BAD_DATA' });
+            const store = JSON.parse(JSON.stringify(data.store));
+            const div = card.target.division;
+            const logs = Array.isArray(store[div] && store[div].logs) ? store[div].logs : [];
+            const idx = logs.findIndex(l => l && sdexStr(l.id) === sdexStr(card.target.logId));
+            if (idx < 0) throw Object.assign(new Error('실행 직전 다시 읽었을 때 대상 진도 기록이 보이지 않습니다. 이미 바뀌었을 수 있습니다.'), { code: 'NOT_FOUND' });
+            const cur = logs[idx];
+            if (card.target.mode === 'delete') {
+                logs.splice(idx, 1);
+                await fs.setDoc(ref, { store, updatedAt: Date.now() });
+                const back = await fs.getDoc(ref);
+                const afterLogs = Array.isArray((back.exists() ? (back.data() || {}) : {}).store?.[div]?.logs) ? back.data().store[div].logs : [];
+                if (afterLogs.some(l => l && sdexStr(l.id) === sdexStr(card.target.logId))) throw Object.assign(new Error('삭제 후 다시 읽었을 때 진도 기록이 아직 남아 있습니다.'), { code: 'VERIFY_FAILED' });
+                return {
+                    action: 'DELETED', recordId: card.target.logId,
+                    title: `수업 진도 기록 삭제 — [${sdexDivLabel(div)}] ${cur.className || ''} · ${cur.subject || ''} (${cur.date || '-'})`,
+                    summary: `${sdexDivLabel(div)} ${cur.className || ''} ${cur.subject || ''} (${cur.date || '-'}) 진도 기록이 실제 DB에서 삭제되었습니다.`,
+                    details: [`· 구분: ${sdexDivLabel(div)}`, `· 반: ${cur.className || '-'}`, `· 과목: ${cur.subject || '-'}`, `· 날짜: ${cur.date || '-'}`, `· 진도: ${sdexTrunc(cur.progress, 300) || '-'}`, `· 숙제/메모: ${sdexTrunc(cur.homework, 200) || '없음'}`].join('\n'),
+                    meta: [{ key: '구분', value: sdexDivLabel(div) }, { key: '반', value: cur.className || '-' }, { key: '과목', value: cur.subject || '-' }, { key: '날짜', value: cur.date || '-' }]
+                };
+            }
+            const patch = card.target.patch || {};
+            if (!Object.keys(patch).length) throw Object.assign(new Error('변경할 값이 없습니다.'), { code: 'NO_CHANGES' });
+            logs[idx] = Object.assign({}, cur, patch);
+            await fs.setDoc(ref, { store, updatedAt: Date.now() });
+            const back = await fs.getDoc(ref);
+            const afterLogs = Array.isArray((back.exists() ? (back.data() || {}) : {}).store?.[div]?.logs) ? back.data().store[div].logs : [];
+            const after = afterLogs.find(l => l && sdexStr(l.id) === sdexStr(card.target.logId));
+            if (!after) throw Object.assign(new Error('수정 후 다시 읽었을 때 진도 기록이 보이지 않습니다.'), { code: 'VERIFY_FAILED' });
+            const bad = Object.keys(patch).filter(k => String(after[k] == null ? '' : after[k]) !== String(patch[k]));
+            if (bad.length) throw Object.assign(new Error('수정 후 다시 읽었을 때 값이 반영되지 않았습니다: ' + bad.join(', ')), { code: 'VERIFY_FAILED' });
+            const labelMap = { className: '반', subject: '과목', date: '날짜', progress: '진도', homework: '숙제/메모' };
+            const changesText = Object.keys(patch).map(k => `${labelMap[k] || k}: '${sdexTrunc(cur[k], 50) || '(없음)'}' → '${sdexTrunc(patch[k], 50) || '(없음)'}'`).join(' / ');
+            return {
+                action: 'UPDATED', recordId: card.target.logId,
+                title: `수업 진도 기록 수정 — [${sdexDivLabel(div)}] ${after.className || ''} · ${after.subject || ''} (${after.date || '-'})`,
+                summary: `${sdexDivLabel(div)} ${after.className || ''} ${after.subject || ''} (${after.date || '-'}) 진도 기록이 수정되었습니다. (${changesText})`,
+                details: [`· 구분: ${sdexDivLabel(div)}`, `· 반: ${after.className || '-'}`, `· 과목: ${after.subject || '-'}`, `· 날짜: ${after.date || '-'}`, `· 진도: ${sdexTrunc(after.progress, 300) || '-'}`, `· 숙제/메모: ${sdexTrunc(after.homework, 200) || '없음'}`, `· 변경: ${changesText}`].join('\n'),
+                meta: [{ key: '구분', value: sdexDivLabel(div) }, { key: '반', value: after.className || '-' }, { key: '과목', value: after.subject || '-' }, { key: '변경', value: sdexTrunc(changesText, 120) }]
+            };
+        }
+
+        // ---------------------------------------------------------------
+        // 5) pattern (sea-patten: artifacts/seattle-english-pattern-v1/public/data/students)
+        // ---------------------------------------------------------------
+        function sdexSplitLegacyMemo(st) {
+            let mockMemo = sdexStr(st && st.mockMemo);
+            let schoolMemo = sdexStr(st && st.schoolMemo);
+            const legacyMemo = String(st && st.memo != null ? st.memo : '').trim();
+            if (!mockMemo && !schoolMemo && legacyMemo) {
+                const hasMock = /모의고사/.test(legacyMemo);
+                const hasSchool = /내신고사|중간고사|기말고사/.test(legacyMemo);
+                if (hasMock && hasSchool) {
+                    const blocks = legacyMemo.split(/(?=■\s*\[)/);
+                    const mBlocks = []; const sBlocks = [];
+                    blocks.forEach(b => { if (/내신고사|중간고사|기말고사/.test(b)) sBlocks.push(b.trim()); else mBlocks.push(b.trim()); });
+                    mockMemo = mBlocks.join('\n\n').trim(); schoolMemo = sBlocks.join('\n\n').trim();
+                } else if (hasSchool && !hasMock) schoolMemo = legacyMemo;
+                else mockMemo = legacyMemo;
+            }
+            return { mockMemo, schoolMemo };
+        }
+        function sdexPatternFields(st) {
+            const exams = Array.isArray(st.exams) ? st.exams : [];
+            const scores = exams.map(e => Number(e && e.score)).filter(n => Number.isFinite(n));
+            const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : '-';
+            const latest = exams.length ? exams[exams.length - 1] : null;
+            const memo = sdexSplitLegacyMemo(st);
+            return [
+                { key: '학생', value: sdexStr(st.name) || '-' },
+                { key: '학년', value: sdexStr(st.gradeLabel || st.grade) || '-' },
+                { key: '회차 수', value: `${exams.length}회 · 평균 ${avg}점` },
+                { key: '최근 회차', value: latest ? `${sdexStr(latest.title) || '-'} ${latest.score != null ? latest.score + '점' : ''}`.trim() : '(없음)' },
+                { key: '모의 메모', value: sdexTrunc(memo.mockMemo, 80) || '(없음)' },
+                { key: '내신 메모', value: sdexTrunc(memo.schoolMemo, 80) || '(없음)' },
+                { key: '문서 ID', value: sdexStr(st._id) || '-' }
+            ];
+        }
+        function sdexFindPatternStudent(docs, match) {
+            const docId = sdexStr(sdexPick(match, ['docId', 'id']));
+            if (docId) return docs.filter(x => x._id === docId);
+            const nameQ = sdexNorm(sdexPick(match, ['student', 'studentName', 'name']));
+            const gradeQ = sdexNorm(sdexPick(match, ['grade', 'gradeLabel']));
+            if (!nameQ) return [];
+            let hits = docs.filter(x => sdexNorm(x.name) === nameQ);
+            if (!hits.length) hits = docs.filter(x => sdexNorm(x.name).includes(nameQ));
+            if (gradeQ) hits = hits.filter(x => sdexNorm(x.gradeLabel || x.grade) === gradeQ || sdexNorm(x.gradeLabel || x.grade).includes(gradeQ));
+            return hits;
+        }
+        async function sdexResolvePattern(action) {
+            const match = action.match || {};
+            const payload = action.payload || {};
+            const ddb = await sdexDbFor('pattern');
+            const docs = await sdexListCol(ddb, SDEX_PATHS.patternCol);
+            const hits = sdexFindPatternStudent(docs, match);
+            if (!hits.length) return sdexResult('not_found', { message: `실제 패턴/오답 DB에서 학생을 찾지 못했습니다. (${action.targetLabel || '대상 미지정'})` });
+            if (hits.length > 1) return sdexResult('ambiguous', {
+                message: `조건에 맞는 학생이 ${hits.length}명이라 자동으로 실행하지 않았습니다. 이름·학년을 더 정확히 말씀해 주세요.`,
+                candidates: hits.map(x => sdexCand(`${x.name || '?'} (${x.gradeLabel || x.grade || '-'})`, sdexPatternFields(x)))
+            });
+            const st = hits[0];
+            if (action.op === 'update') {
+                const memoType = sdexNorm(sdexPick(payload, ['memoType', 'type', 'kind'])) || 'mock';
+                const isSchool = /school|내신/.test(memoType);
+                const text = payload.text != null ? String(payload.text) : (payload.memo != null ? String(payload.memo) : null);
+                if (text === null) return sdexResult('invalid', { message: '수정할 메모 내용(text)이 필요합니다.' });
+                const base = sdexSplitLegacyMemo(st);
+                const curMock = base.mockMemo || ''; const curSchool = base.schoolMemo || '';
+                const newMock = isSchool ? curMock : text.trim();
+                const newSchool = isSchool ? text.trim() : curSchool;
+                if (newMock === curMock && newSchool === curSchool) return sdexResult('invalid', { message: '현재 DB 메모와 같아 바뀌는 내용이 없습니다.' });
+                const typeLabel = isSchool ? '내신 메모' : '모의 메모';
+                return sdexResult('ok', {
+                    target: { mode: 'update_memo', docId: st._id, memoType: isSchool ? 'school' : 'mock', newMock, newSchool, curMock, curSchool, name: st.name, gradeLabel: st.gradeLabel || st.grade || '' },
+                    display: { title: `${st.name || '학생'} (${st.gradeLabel || st.grade || '-'}) · ${typeLabel}`, fields: sdexPatternFields(st) },
+                    changes: [{ key: typeLabel, from: sdexTrunc(isSchool ? curSchool : curMock, 120) || '(없음)', to: sdexTrunc(isSchool ? newSchool : newMock, 120) || '(없음)' }]
+                });
+            }
+            if (action.op === 'delete') {
+                const scopeRaw = sdexNorm(sdexPick(payload, ['deleteScope', 'scope']) || sdexPick(match, ['deleteScope', 'scope']));
+                if (/student|학생/.test(scopeRaw)) {
+                    return sdexResult('ok', {
+                        target: { mode: 'delete_student', docId: st._id, name: st.name, record: st },
+                        display: { title: `${st.name || '학생'} (${st.gradeLabel || st.grade || '-'}) · 학생 문서 전체 삭제`, fields: sdexPatternFields(st) },
+                        changes: [{ key: '학생 전체 삭제', from: `${st.name || ''} (${st.gradeLabel || '-'} · 회차 ${(st.exams || []).length}회)`, to: '(학생 문서와 성적·처방전 전체 삭제)' }],
+                        warning: '학생 문서 전체(성적·오답·처방전·개인 비밀번호)가 삭제됩니다. 되돌릴 수 없습니다.'
+                    });
+                }
+                const exams = Array.isArray(st.exams) ? st.exams : [];
+                const examIdRaw = sdexPick(match, ['examId', 'examIndex']);
+                const titleQ = sdexNorm(sdexPick(match, ['examTitle', 'title', '회차']));
+                const typeQ = sdexNorm(sdexPick(payload, ['examType']) || sdexPick(match, ['examType', '시험종류']));
+                const typeQMap = /모의|mock/.test(typeQ) ? 'mock' : (/내신|school/.test(typeQ) ? 'school' : typeQ);
+                let examHits = [];
+                if (examIdRaw !== '' && Number.isInteger(Number(examIdRaw)) && !titleQ) {
+                    examHits = exams.map((e, i) => ({ e, i })).filter(x => Number(x.e && x.e.id) === Number(examIdRaw));
+                } else if (titleQ) {
+                    examHits = exams.map((e, i) => ({ e, i })).filter(x => sdexNorm(x.e && x.e.title).includes(titleQ) || titleQ.includes(sdexNorm(x.e && x.e.title)));
+                } else {
+                    return sdexResult('invalid', { message: '패턴 DB에서 삭제할 회차(examTitle)를 지정하거나, 학생 전체 삭제라면 deleteScope:"student"를 지정해 주세요.' });
+                }
+                if (typeQ) examHits = examHits.filter(x => sdexNorm(x.e.examType) === sdexNorm(typeQMap));
+                if (!examHits.length) return sdexResult('not_found', { message: `${st.name || '학생'} 학생의 회차 중 조건에 맞는 시험을 찾지 못했습니다.` });
+                if (examHits.length > 1) return sdexResult('ambiguous', {
+                    message: `${st.name || '학생'} 학생에게 같은 이름의 회차가 ${examHits.length}개라 자동으로 실행하지 않았습니다. 시험 종류(모의/내신)까지 지정해 주세요.`,
+                    candidates: examHits.map(x => sdexCand(`${x.e.title || '회차'} · ${x.e.examType === 'school' ? '내신' : '모의'} · ${x.e.score != null ? x.e.score + '점' : '점수 없음'}`, [{ key: '회차', value: sdexStr(x.e.title) || '-' }, { key: '종류', value: x.e.examType === 'school' ? '내신고사' : '모의고사' }, { key: '점수', value: x.e.score != null ? String(x.e.score) : '-' }]))
+                });
+                const hit = examHits[0];
+                const ex = hit.e || {};
+                return sdexResult('ok', {
+                    target: { mode: 'delete_exam', docId: st._id, examIndex: hit.i, examId: ex.id, examTitle: ex.title || '', name: st.name, gradeLabel: st.gradeLabel || st.grade || '', examCount: exams.length },
+                    display: { title: `${st.name || '학생'} (${st.gradeLabel || st.grade || '-'}) · ${ex.title || '회차'} 삭제`, fields: sdexPatternFields(st) },
+                    changes: [{ key: '회차 삭제', from: `${ex.title || '회차'} · ${ex.examType === 'school' ? '내신고사' : '모의고사'} · ${ex.score != null ? ex.score + '점' : '점수 없음'}`, to: `(회차 목록에서 삭제 · 남은 ${exams.length - 1}회)` }],
+                    warning: '삭제 후 누적 처방전 메모는 자동으로 다시 계산되지 않습니다.'
+                });
+            }
+            return sdexResult('invalid', { message: '패턴/오답은 메모 수정과 회차·학생 삭제만 지원합니다.' });
+        }
+        async function sdexExecPattern(action, card) {
+            const fs = firestoreMod;
+            const ddb = await sdexDbFor('pattern');
+            const ref = fs.doc(ddb, ...SDEX_PATHS.patternCol, card.target.docId);
+            const snap = await fs.getDoc(ref);
+            if (!snap.exists()) throw Object.assign(new Error('실행 직전 다시 읽었을 때 학생 문서가 DB에 없습니다.'), { code: 'NOT_FOUND' });
+            const st = snap.data() || {};
+            const mode = card.target.mode;
+            if (mode === 'update_memo') {
+                const memo = [card.target.newMock, card.target.newSchool].filter(Boolean).join('\n\n');
+                await fs.setDoc(ref, { mockMemo: card.target.newMock || '', schoolMemo: card.target.newSchool || '', memo }, { merge: true });
+                const back = await fs.getDoc(ref);
+                const after = back.exists() ? (back.data() || {}) : {};
+                if (sdexStr(after.mockMemo) !== sdexStr(card.target.newMock) || sdexStr(after.schoolMemo) !== sdexStr(card.target.newSchool) || sdexStr(after.memo) !== sdexStr(memo)) {
+                    throw Object.assign(new Error('메모 수정 후 다시 읽었을 때 값이 반영되지 않았습니다.'), { code: 'VERIFY_FAILED' });
+                }
+                const typeLabel = card.target.memoType === 'school' ? '내신 메모' : '모의 메모';
+                return {
+                    action: 'UPDATED', recordId: card.target.docId,
+                    title: `패턴 ${typeLabel} 수정 — ${st.name || '학생'} (${st.gradeLabel || st.grade || '-'})`,
+                    summary: `${st.name || '학생'} 학생의 ${typeLabel}가 수정되었습니다.`,
+                    details: [`· 학생: ${st.name || '-'} (${st.gradeLabel || st.grade || '-'})`, `· 항목: ${typeLabel}`, `· 새 내용: ${sdexTrunc(card.target.memoType === 'school' ? card.target.newSchool : card.target.newMock, 300)}`].join('\n'),
+                    meta: [{ key: '학생', value: st.name || '-' }, { key: '항목', value: typeLabel }]
+                };
+            }
+            if (mode === 'delete_exam') {
+                const exams = Array.isArray(st.exams) ? st.exams : [];
+                let idx = card.target.examIndex;
+                const matchAt = e => e && (Number(e.id) === Number(card.target.examId)) && sdexNorm(e.title) === sdexNorm(card.target.examTitle);
+                if (idx < 0 || idx >= exams.length || !matchAt(exams[idx])) idx = exams.findIndex(matchAt);
+                if (idx < 0) throw Object.assign(new Error('실행 직전 다시 읽었을 때 삭제할 회차가 보이지 않습니다. 이미 바뀌었을 수 있습니다.'), { code: 'NOT_FOUND' });
+                const removed = exams[idx];
+                const newExams = exams.filter((_, i) => i !== idx);
+                await fs.setDoc(ref, { exams: newExams }, { merge: true });
+                const back = await fs.getDoc(ref);
+                const after = back.exists() ? (back.data() || {}) : {};
+                if (!Array.isArray(after.exams) || after.exams.length !== newExams.length) throw Object.assign(new Error('회차 삭제 후 다시 읽었을 때 반영되지 않았습니다.'), { code: 'VERIFY_FAILED' });
+                return {
+                    action: 'DELETED', recordId: card.target.docId,
+                    title: `패턴 시험 회차 삭제 — ${st.name || '학생'} (${st.gradeLabel || st.grade || '-'}) · ${removed.title || '회차'}`,
+                    summary: `${st.name || '학생'} 학생의 '${removed.title || '회차'}' 회차가 실제 DB에서 삭제되었습니다. (남은 회차 ${newExams.length}회)`,
+                    details: [`· 학생: ${st.name || '-'} (${st.gradeLabel || st.grade || '-'})`, `· 삭제 회차: ${removed.title || '-'}`, `· 점수: ${removed.score != null ? removed.score + '점' : '-'}`, `· 남은 회차: ${newExams.length}회`].join('\n'),
+                    meta: [{ key: '학생', value: st.name || '-' }, { key: '삭제 회차', value: removed.title || '-' }, { key: '남은 회차', value: `${newExams.length}회` }]
+                };
+            }
+            // delete student doc
+            await fs.deleteDoc(ref);
+            const back = await fs.getDoc(ref);
+            if (back.exists()) throw Object.assign(new Error('학생 문서 삭제 후 다시 읽었을 때 문서가 아직 남아 있습니다.'), { code: 'VERIFY_FAILED' });
+            const exams = Array.isArray(st.exams) ? st.exams : [];
+            return {
+                action: 'DELETED', recordId: card.target.docId,
+                title: `패턴 학생 데이터 삭제 — ${st.name || '학생'} (${st.gradeLabel || st.grade || '-'})`,
+                summary: `${st.name || '학생'}(${st.gradeLabel || st.grade || '-'}) 학생 문서가 실제 DB에서 삭제되었습니다. (삭제 전 회차 ${exams.length}회)`,
+                details: [`· 학생: ${st.name || '-'} (${st.gradeLabel || st.grade || '-'})`, `· 삭제 전 회차: ${exams.length}회`, '· 학생 문서와 성적·오답·처방전 데이터가 모두 삭제되었습니다.'].join('\n'),
+                meta: [{ key: '학생', value: st.name || '-' }, { key: '학년', value: st.gradeLabel || st.grade || '-' }, { key: '삭제 전 회차', value: `${exams.length}회` }]
+            };
+        }
+
+        // ---------------------------------------------------------------
+        // 6) modified (sea-modified: mirror/variant_jobs · variant_archive)
+        // ---------------------------------------------------------------
+        function sdexModifiedJobFields(v) {
+            const q = Array.isArray(v.questions) ? v.questions.length : (Number(v.questionCount) || 0);
+            return [
+                { key: '학교', value: sdexStr(v.schoolName || v.school) || '-' },
+                { key: '학년', value: sdexStr(v.grade) || '-' },
+                { key: '기간', value: sdexStr(v.term) || '-' },
+                { key: 'jobId', value: sdexStr(v.jobId || v.latestJobId || v._id) || '-' },
+                { key: '문항 수', value: `${q}문항` },
+                { key: '상태', value: sdexStr(v.status) || '-' },
+                { key: '승인일', value: sdexStr(v.approvedAtText) || (v.approvedAt ? sdexKstStamp(Number(v.approvedAt)) : '-') }
+            ];
+        }
+        function sdexVariantDocId(jobId) {
+            const raw = String(jobId || 'UNKNOWN').trim().replace(/[/#?\[\]*]/g, '_') || 'UNKNOWN';
+            return raw.startsWith('__') ? 'v' + raw : raw;
+        }
+        async function sdexResolveModified(action) {
+            const match = action.match || {};
+            const payload = action.payload || {};
+            const areaRaw = sdexNorm(match.area || match.targetArea || match.scope || '');
+            const isArchive = /archive|보관/.test(areaRaw);
+            const ddb = await sdexDbFor('modified');
+            const fs = firestoreMod;
+            if (isArchive) {
+                if (action.op !== 'delete') return sdexResult('invalid', { message: '변형문제 보관함은 삭제만 지원합니다.' });
+                const docs = await sdexListCol(ddb, SDEX_PATHS.variantArchiveCol);
+                const mains = docs.filter(x => x && !x.isVariantChunk);
+                const jobIdQ = sdexStr(sdexPick(match, ['jobId', 'job', 'id']));
+                const schoolQ = sdexNorm(sdexPick(match, ['school', 'schoolName', '학교']));
+                const termQ = sdexNorm(sdexPick(match, ['term', '기간']));
+                const gradeQ = sdexNorm(sdexPick(match, ['grade', '학년']));
+                if (!jobIdQ && !schoolQ && !termQ && !gradeQ) return sdexResult('invalid', { message: '보관함 항목을 찾으려면 jobId 또는 학교·학년·기간이 필요합니다.' });
+                const hits = mains.filter(x => {
+                    if (jobIdQ && sdexNorm(x.jobId) !== sdexNorm(jobIdQ)) return false;
+                    if (schoolQ && !sdexNorm(x.schoolName || x.school).includes(schoolQ)) return false;
+                    if (termQ && !sdexNorm(x.term).includes(termQ)) return false;
+                    if (gradeQ && !sdexNorm(x.grade).includes(gradeQ)) return false;
+                    return true;
+                });
+                if (!hits.length) return sdexResult('not_found', { message: `실제 변형문제 보관함(variant_archive)에서 조건에 맞는 항목을 찾지 못했습니다. (${action.targetLabel || '대상 미지정'})` });
+                if (hits.length > 1) return sdexResult('ambiguous', {
+                    message: `보관함에 조건에 맞는 항목이 ${hits.length}건이라 자동으로 실행하지 않았습니다. jobId나 학교·기간을 더 정확히 말씀해 주세요.`,
+                    candidates: hits.map(x => sdexCand(`${x.schoolName || x.school || '-'} ${x.grade || ''} ${x.term || ''} (${x.jobId || x._id})`, sdexModifiedJobFields(x)))
+                });
+                const r = hits[0];
+                return sdexResult('ok', {
+                    target: { mode: 'delete_archive', docId: r._id, jobId: r.jobId || '', chunkCount: Number(r.chunkCount) || 0, record: r },
+                    display: { title: `${r.schoolName || r.school || '-'} ${r.grade || ''} ${r.term || ''} (${r.jobId || r._id})`, fields: sdexModifiedJobFields(r) },
+                    changes: [{ key: '보관함 삭제', from: `${r.schoolName || r.school || ''} ${r.grade || ''} ${r.term || ''} · ${r.jobId || r._id}`.trim(), to: '(variant_archive에서 삭제)' }]
+                });
+            }
+            // variant_jobs single doc
+            const ref = fs.doc(ddb, ...SDEX_PATHS.variantJobsDoc);
+            const snap = await fs.getDoc(ref);
+            if (!snap.exists()) return sdexResult('not_found', { message: '실제 미러 DB(mirror/variant_jobs)에 등록된 변형문제 작업이 없습니다.' });
+            const job = Object.assign({ _id: 'mirror/variant_jobs' }, snap.data() || {});
+            const jobIdQ = sdexStr(sdexPick(match, ['jobId', 'job']));
+            if (jobIdQ && sdexNorm(jobIdQ) !== sdexNorm(job.jobId || job.latestJobId)) {
+                return sdexResult('not_found', { message: `미러 DB의 현재 변형문제 jobId는 '${job.jobId || job.latestJobId || '-'}'인데 요청한 jobId는 '${jobIdQ}'입니다.` });
+            }
+            if (action.op === 'delete') {
+                return sdexResult('ok', {
+                    target: { mode: 'delete_job' },
+                    display: { title: `${job.schoolName || job.school || '-'} ${job.grade || ''} ${job.term || ''} (${job.jobId || '-'})`, fields: sdexModifiedJobFields(job) },
+                    changes: [{ key: '미러 작업 삭제', from: `mirror/variant_jobs · ${job.jobId || '-'} · ${job.status || '-'}`, to: '(문서 삭제 · 보관함은 유지)' }],
+                    warning: '보관함(variant_archive)의 승인본은 지워지지 않고, 승인 대기 미러 문서만 삭제됩니다.'
+                });
+            }
+            if (action.op === 'update') {
+                const status = sdexStr(payload.status).toUpperCase();
+                if (status !== 'APPROVED_DEPLOYED') return sdexResult('invalid', { message: '변형문제 미러 상태는 APPROVED_DEPLOYED(승인·보관함 저장)로 바꾸는 것만 지원합니다.' });
+                if (sdexStr(job.status) === 'APPROVED_DEPLOYED') return sdexResult('invalid', { message: `이 변형문제 작업(${job.jobId || '-'})은 이미 승인 완료 상태입니다.` });
+                const questions = Array.isArray(job.questions) ? job.questions : [];
+                if (!questions.length) return sdexResult('invalid', { message: '변형문제 본문(questions)이 없어 승인·보관함 저장을 할 수 없습니다. modified 앱에서 문제를 다시 생성해 주세요.' });
+                return sdexResult('ok', {
+                    target: { mode: 'approve_job' },
+                    display: { title: `${job.schoolName || job.school || '-'} ${job.grade || ''} ${job.term || ''} (${job.jobId || '-'})`, fields: sdexModifiedJobFields(job) },
+                    changes: [{ key: '상태 변경', from: sdexStr(job.status) || '-', to: 'APPROVED_DEPLOYED (승인 · 보관함 저장)' }]
+                });
+            }
+            return sdexResult('invalid', { message: '변형문제는 승인(update)과 미러/보관함 삭제(delete)만 지원합니다.' });
+        }
+        async function sdexExecModified(action, card) {
+            const fs = firestoreMod;
+            const ddb = await sdexDbFor('modified');
+            const mode = card.target.mode;
+            if (mode === 'delete_archive') {
+                const col = fs.collection(ddb, ...SDEX_PATHS.variantArchiveCol);
+                const ref = fs.doc(col, card.target.docId);
+                const snap = await fs.getDoc(ref);
+                if (!snap.exists()) throw Object.assign(new Error('실행 직전 다시 읽었을 때 보관함 문서가 DB에 없습니다.'), { code: 'NOT_FOUND' });
+                const r = snap.data() || {};
+                const chunkCount = Number(r.chunkCount || card.target.chunkCount || 0);
+                await fs.deleteDoc(ref);
+                for (let i = 0; i < chunkCount; i += 1) { try { await fs.deleteDoc(fs.doc(col, `${card.target.docId}__c${i}`)); } catch (e) {} }
+                const back = await fs.getDoc(ref);
+                if (back.exists()) throw Object.assign(new Error('보관함 삭제 후 다시 읽었을 때 문서가 아직 남아 있습니다.'), { code: 'VERIFY_FAILED' });
+                return {
+                    action: 'DELETED', recordId: card.target.docId,
+                    title: `변형문제 보관함 삭제 — ${r.schoolName || r.school || '-'} ${r.grade || ''} ${r.term || ''} (${r.jobId || card.target.docId})`,
+                    summary: `변형문제 보관함에서 ${r.schoolName || r.school || '-'} ${r.grade || ''} ${r.term || ''} (${r.jobId || card.target.docId}) 항목이 삭제되었습니다.`,
+                    details: [`· 학교: ${r.schoolName || r.school || '-'}`, `· 학년: ${r.grade || '-'}`, `· 기간: ${r.term || '-'}`, `· jobId: ${r.jobId || card.target.docId}`, `· 문항 수: ${Array.isArray(r.questions) ? r.questions.length : (Number(r.questionCount) || 0)}문항`].join('\n'),
+                    meta: [{ key: '학교', value: r.schoolName || r.school || '-' }, { key: '기간', value: r.term || '-' }, { key: 'jobId', value: r.jobId || card.target.docId }]
+                };
+            }
+            const ref = fs.doc(ddb, ...SDEX_PATHS.variantJobsDoc);
+            const snap = await fs.getDoc(ref);
+            if (!snap.exists()) throw Object.assign(new Error('실행 직전 다시 읽었을 때 미러 문서(mirror/variant_jobs)가 DB에 없습니다.'), { code: 'NOT_FOUND' });
+            const job = snap.data() || {};
+            if (mode === 'delete_job') {
+                await fs.deleteDoc(ref);
+                const back = await fs.getDoc(ref);
+                if (back.exists()) throw Object.assign(new Error('미러 문서 삭제 후 다시 읽었을 때 문서가 아직 남아 있습니다.'), { code: 'VERIFY_FAILED' });
+                return {
+                    action: 'DELETED', recordId: 'mirror/variant_jobs',
+                    title: `변형문제 미러 작업 삭제 — ${job.schoolName || job.school || '-'} ${job.grade || ''} ${job.term || ''} (${job.jobId || '-'})`,
+                    summary: `승인 대기 미러 문서(mirror/variant_jobs · ${job.jobId || '-'})가 삭제되었습니다. 보관함 승인본은 유지됩니다.`,
+                    details: [`· 학교: ${job.schoolName || job.school || '-'}`, `· jobId: ${job.jobId || '-'}`, `· 상태: ${job.status || '-'}`, `· 문항 수: ${Array.isArray(job.questions) ? job.questions.length : (Number(job.questionCount) || 0)}문항`].join('\n'),
+                    meta: [{ key: '학교', value: job.schoolName || job.school || '-' }, { key: 'jobId', value: job.jobId || '-' }]
+                };
+            }
+            // approve_job
+            if (sdexStr(job.status) === 'APPROVED_DEPLOYED') throw Object.assign(new Error('이미 승인 완료된 변형문제 작업입니다.'), { code: 'ALREADY_APPROVED' });
+            const questions = Array.isArray(job.questions) ? job.questions : [];
+            if (!questions.length) throw Object.assign(new Error('변형문제 본문(questions)이 없어 승인할 수 없습니다.'), { code: 'NO_QUESTIONS' });
+            const jobId = String(job.jobId || job.latestJobId || '');
+            if (!jobId) throw Object.assign(new Error('미러 문서에 jobId가 없습니다.'), { code: 'BAD_DATA' });
+            const approvedAt = Date.now();
+            const approvedAtText = new Date(approvedAt).toLocaleString('ko-KR');
+            const schoolName = job.schoolName || job.school || '';
+            const grade = job.grade || '1학년';
+            const term = job.term || '';
+            const entry = Object.assign({}, job, {
+                schoolName, school: job.school || schoolName, grade, term, jobId,
+                approvedAt, approvedAtText, approvedBy: 'CEO',
+                status: 'APPROVED_DEPLOYED', questionCount: questions.length, questions
+            });
+            delete entry._id; delete entry.cloudChunkCount;
+            // 1) 보관함 저장 (기존 클라우드 저장 로직 재사용) — 먼저 저장해 실패 시 미러를 건드리지 않음
+            let archiveOk = false;
+            if (typeof window.saveVariantArchiveToCloud === 'function') {
+                archiveOk = await window.saveVariantArchiveToCloud(entry);
+            }
+            if (!archiveOk) {
+                // 폴백: 직접 보관함 문서 저장 (단일 문서 800KB 이내일 때)
+                const docId = sdexVariantDocId(jobId);
+                const bytes = (() => { try { return new TextEncoder().encode(JSON.stringify(entry)).length; } catch (e) { return 9999999; } })();
+                if (bytes > 800 * 1024) throw Object.assign(new Error('보관함 저장에 실패했고 본문이 커서 직접 저장할 수 없습니다.'), { code: 'ARCHIVE_SAVE_FAILED' });
+                await fs.setDoc(fs.doc(ddb, ...SDEX_PATHS.variantArchiveCol, docId), Object.assign({}, entry, { chunkCount: 0 }));
+                archiveOk = true;
+            }
+            const archSnap = await fs.getDoc(fs.doc(ddb, ...SDEX_PATHS.variantArchiveCol, sdexVariantDocId(jobId)));
+            if (!archSnap.exists()) throw Object.assign(new Error('보관함 저장 후 다시 읽었을 때 보관함 문서가 보이지 않습니다.'), { code: 'ARCHIVE_VERIFY_FAILED' });
+            // 2) 미러 상태 갱신 + 검증 (실패 시 이전 상태로 되돌리기 시도)
+            const prevStatus = job.status || 'DRAFT_READY';
+            await fs.setDoc(ref, { status: 'APPROVED_DEPLOYED', approvedAt, approvedAtText, approvedBy: 'CEO', updatedAt: approvedAt }, { merge: true });
+            const back = await fs.getDoc(ref);
+            const after = back.exists() ? (back.data() || {}) : {};
+            if (sdexStr(after.status) !== 'APPROVED_DEPLOYED') {
+                try { await fs.setDoc(ref, { status: prevStatus }, { merge: true }); } catch (e) {}
+                throw Object.assign(new Error('미러 상태 갱신 후 다시 읽었을 때 반영되지 않았습니다.'), { code: 'VERIFY_FAILED' });
+            }
+            return {
+                action: 'UPDATED', recordId: 'mirror/variant_jobs',
+                title: `변형문제 승인·보관함 저장 — ${schoolName} ${grade} ${term} (${jobId})`,
+                summary: `${schoolName} ${grade} ${term} 변형문제 ${questions.length}문항이 승인되어 보관함(variant_archive)에 저장되었습니다.`,
+                details: [`· 학교: ${schoolName || '-'}`, `· 학년: ${grade}`, `· 기간: ${term || '-'}`, `· jobId: ${jobId}`, `· 문항 수: ${questions.length}문항`, `· 상태: ${prevStatus} → APPROVED_DEPLOYED`].join('\n'),
+                meta: [{ key: '학교', value: schoolName || '-' }, { key: 'jobId', value: jobId }, { key: '문항 수', value: `${questions.length}문항` }]
+            };
+        }
+
+        // ---------------------------------------------------------------
+        // 공용: prepare / execute / company_events 기록
+        // ---------------------------------------------------------------
+        async function sdexWriteCompanyEvent(meta, dept, execRes) {
+            const ceDb = await leoLiveSecondaryDbPromise('sea-modified');
+            const colRef = firestoreMod.collection(ceDb, ...COMPANY_EVENTS_PATH);
+            const ref = firestoreMod.doc(colRef);
+            const actionUpper = String(execRes.action || '').toUpperCase();
+            const payload = {
+                dept,
+                manager: meta.manager,
+                action: actionUpper,
+                status: actionUpper,
+                title: `[매니저 실행 완료] ${execRes.title}`,
+                summary: execRes.summary || '',
+                details: execRes.details || '',
+                meta: Array.isArray(execRes.meta) ? execRes.meta : [],
+                actionUrl: meta.actionUrl,
+                source: dept,
+                recordId: execRes.recordId || '',
+                createdBy: 'leo_dept_action',
+                approvedBy: 'CEO',
+                createdAt: Date.now()
+            };
+            await firestoreMod.setDoc(ref, payload);
+            return ref.id;
+        }
+
+        window.SeaDeptExec = {
+            meta: SDEX_DEPT_META,
+            excludedNote: SDEX_EXCLUDED_NOTE,
+            async prepare(action) {
+                const raw = action && typeof action === 'object' ? action : {};
+                const dept = sdexStr(raw.dept).toLowerCase();
+                const op = sdexStr(raw.op).toLowerCase();
+                const cardBase = {
+                    id: 'dc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                    action: Object.assign({}, raw, { dept, op }),
+                    dept, op,
+                    deptId: '', manager: '', deptName: '', actionUrl: '',
+                    summary: sdexStr(raw.summary) || '',
+                    targetLabel: sdexStr(raw.targetLabel) || '',
+                    status: 'pending', message: '', changes: [], candidates: [], target: null, display: null,
+                    warning: '', error: '', resultMessage: '', resultDetails: '', eventId: '', eventWarning: '',
+                    createdAt: Date.now()
+                };
+                const meta = SDEX_DEPT_META[dept];
+                if (!meta) {
+                    const known = Object.keys(SDEX_DEPT_META).join(', ');
+                    return Object.assign(cardBase, { status: 'invalid', message: `지원하지 않는 부서입니다: '${dept || '(비어 있음)'}'. 실행 가능한 부서는 ${known} 이며, ${SDEX_EXCLUDED_NOTE}` });
+                }
+                cardBase.deptId = meta.deptId; cardBase.manager = meta.manager; cardBase.deptName = meta.deptName; cardBase.actionUrl = meta.actionUrl;
+                if (!['delete', 'update', 'create'].includes(op)) {
+                    return Object.assign(cardBase, { status: 'invalid', message: `지원하지 않는 작업 종류입니다: '${raw.op || '(비어 있음)'}' (delete/update/create만 가능)` });
+                }
+                if (!sdexIsUnlocked()) {
+                    return Object.assign(cardBase, { status: 'invalid', message: '포털 잠금 상태에서는 DB 작업을 실행할 수 없습니다.' });
+                }
+                try {
+                    await sdexEnsureReady();
+                    let res;
+                    if (dept === 'interview') res = await sdexResolveInterview(raw);
+                    else if (dept === 'timetable') res = await sdexResolveTimetable(raw);
+                    else if (dept === 'homework') res = await sdexResolveHomework(raw);
+                    else if (dept === 'classschedule') res = await sdexResolveClassSchedule(raw);
+                    else if (dept === 'pattern') res = await sdexResolvePattern(raw);
+                    else if (dept === 'modified') res = await sdexResolveModified(raw);
+                    else res = sdexResult('invalid', { message: '지원하지 않는 부서입니다.' });
+                    return Object.assign(cardBase, {
+                        status: res.status,
+                        message: res.message || '',
+                        target: res.target || null,
+                        display: res.display || null,
+                        changes: Array.isArray(res.changes) ? res.changes : [],
+                        candidates: Array.isArray(res.candidates) ? res.candidates : [],
+                        warning: res.warning || ''
+                    });
+                } catch (err) {
+                    return Object.assign(cardBase, { status: 'failed', error: sdexErrText(err), message: '대상을 확인하는 중 오류가 발생했습니다.' });
+                }
+            },
+            async execute(card) {
+                const dept = card && card.action ? sdexStr(card.action.dept).toLowerCase() : '';
+                const meta = SDEX_DEPT_META[dept];
+                if (!meta || !card || !card.target) return { ok: false, error: '실행할 대상 정보가 없습니다.' };
+                try {
+                    await sdexEnsureReady();
+                    let execRes;
+                    if (dept === 'interview') execRes = await sdexExecInterview(card.action, card);
+                    else if (dept === 'timetable') execRes = await sdexExecTimetable(card.action, card);
+                    else if (dept === 'homework') execRes = await sdexExecHomework(card.action, card);
+                    else if (dept === 'classschedule') execRes = await sdexExecClassSchedule(card.action, card);
+                    else if (dept === 'pattern') execRes = await sdexExecPattern(card.action, card);
+                    else if (dept === 'modified') execRes = await sdexExecModified(card.action, card);
+                    else return { ok: false, error: '지원하지 않는 부서입니다.' };
+                    let eventId = ''; let eventOk = true; let eventError = '';
+                    try {
+                        eventId = await sdexWriteCompanyEvent(meta, dept, execRes);
+                    } catch (evErr) {
+                        eventOk = false; eventError = sdexErrText(evErr);
+                    }
+                    return {
+                        ok: true, eventOk, eventId, eventError,
+                        message: execRes.summary || execRes.title || '실제 DB 처리 완료',
+                        details: execRes.details || '',
+                        action: execRes.action || ''
+                    };
+                } catch (err) {
+                    return { ok: false, error: sdexErrText(err) };
+                }
+            }
+        };
+
         window.addEventListener('DOMContentLoaded', () => {
             try {
                 cloudInitPromiseRef = initCloudPortalSync().catch((err) => {
@@ -4434,7 +5652,7 @@
         const LEO_AI_HELIUM_MODEL = 'gemini-helium';
         const LEO_AI_TIMEOUT_MS = 20000;
         const LEO_SECRETARY_AVATAR = 'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?auto=format&fit=crop&q=80&w=200';
-        const LEO_ALLOWED_ACTION_TYPES = ['add_report', 'add_secretary_note'];
+        const LEO_ALLOWED_ACTION_TYPES = ['add_report', 'add_secretary_note', 'dept_action'];
 
         function leoT(ko, en) {
             return (typeof isEnglishUi === 'function' ? isEnglishUi() : currentLang === 'en') ? en : ko;
@@ -4972,10 +6190,19 @@
                     'Base every answer only on facts in [CURRENT PORTAL STATE] below. If something is not there, do not guess — say it needs to be checked.',
                     'For real data, cite ONLY values in the "■ Department live database status" section and the "■ Full weekly timetable (Mon–Sun)" section below. Never invent numbers, schedules, or student names. If an item is not recorded there, answer honestly that "there is no record on that page yet."',
                     'Create an action only when the Director clearly instructs it. For questions, small talk, or lookups, set action to null.',
-                    'Only two actions are allowed:',
+                    'Up to three actions are allowed:',
                     '1) {"type":"add_report","deptId":"actual dept1~dept7 id","reportType":"Director Instruction","content":"instruction to register in reports"}',
                     '2) {"type":"add_secretary_note","content":"note to save in secretary notes"}',
-                    'Never execute risky actions such as deletion, payment, settings changes, or external sending directly. However, when the Director asks to delete or modify something, register an add_report action to the relevant department saying "Request for Director-approved deletion/update review: (details)" and confirm it has been passed to that manager.',
+                    '3) {"type":"dept_action","dept":"interview|modified|timetable|homework|classschedule|pattern","op":"delete|update|create","targetLabel":"exact human-readable target name and date","match":{...},"payload":{...},"summary":"one-line description of the action"}',
+                    'Use dept_action ONLY when the Director instructs to actually delete, update, or add a record in one of these six live databases: interview, modified, timetable, homework, classschedule, pattern. It is never executed immediately: the portal re-reads the real DB, shows the Director a confirmation card with Execute and Cancel, and applies it only when the Director presses Execute. In reply, say you have opened the confirmation card.',
+                    'For dept_action, put the exact real names, dates, classes and exam sessions shown in the live DB section into match. Never invent a target that is not in the DB.',
+                    '- interview (consultations): op delete/update -> match {"student":"name","date":"YYYY-MM-DD (optional)","time":"HH:MM (optional)"} or {"docId":"..."}; update payload contains only the fields to change: {"done":true/false,"memo":"...","date":"...","time":"...","phone":"...","purpose":"...","target":"..."}; op create -> payload {"student":"...","date":"YYYY-MM-DD","time":"HH:MM","target":"...","phone":"...","purpose":"...","memo":"..."}',
+                    '- timetable: op delete/update -> match {"name":"class name","day":"화 (optional)","start":"HH:MM (optional)"} or {"docId":"..."}; update payload contains only the fields to change: {"name","day","start","end","note","color"}',
+                    '- homework: middle/high school op update -> match {"grade":"중2","name":"student","date":"YYYY-MM-DD" or "satKey":"YYYY-MM-DD","subject":"Reading|Listening|Grammar|Voca|Etc"} + payload {"done":true/false,"text":"homework text (optional)"}; elementary (초5/초6) op update -> match {"grade":"초6","name":"student","satKey" or "date":"...","day":"토|일|월|화|수|목|금","item":"part of the item text (optional)","itemIndex":0 (optional)} + payload {"done":true/false}; delete one assignment item -> op delete -> match {"grade":"초6","date" or "satKey":"...","day":"토","item":"part of the item text"}',
+                    '- classschedule (class progress): op delete/update -> match {"division":"middle|high","className":"class","subject":"subject","date":"YYYY-MM-DD (optional)","progress":"part of progress text (optional)"} or {"logId":"..."}; update payload contains only the fields to change: {"progress":"...","homework":"...","date":"...","subject":"...","className":"..."}',
+                    '- pattern (error analytics): op update (edit memo) -> match {"student":"name","grade":"고2 (optional)"} + payload {"memoType":"mock|school","text":"full new memo"}; op delete (delete one exam session) -> match {"student":"name","examTitle":"session title"} + payload {"deleteScope":"exam"}; op delete (delete the whole student record) -> match {"student":"name","grade":"고2"} + payload {"deleteScope":"student"}',
+                    '- modified (variant jobs): op update (approve and save to archive) -> match {"area":"variant_job"} + payload {"status":"APPROVED_DEPLOYED"}; op delete (archive item) -> match {"area":"variant_archive","jobId":"..." or "school":"...","term":"..."}; op delete (mirror job) -> match {"area":"variant_job"}',
+                    '- If a target could match more than one record, add distinguishing details (date, time, subject) to match. Never create dept_action for payroll, waitinglist, review, teachers, wronganswernote, payments, settings changes, or external sending: for those, either register an add_report review request to the responsible department or say direct confirmation is needed.',
                     'Respond with exactly one JSON object: {"reply":"...","action":null or the action object above}',
                     '',
                     '[CURRENT PORTAL STATE]',
@@ -4988,10 +6215,19 @@
                 '아래 [현재 포털 상태]에 있는 사실만 근거로 답하고, 없는 내용은 추측하지 말고 확인이 필요하다고 말한다.',
                 '부서별 실제 DB 값은 [현재 포털 상태]의 "■ 부서별 실시간 데이터베이스 현황"과 "■ 주간 전체 시간표(월~일)" 안에 있는 값만 인용한다. 없는 수치·일정·학생 이름은 절대 지어내지 말고, 기록이 없으면 "해당 페이지에 아직 기록이 없습니다"라고 솔직히 답한다.',
                 'action은 원장님이 분명하게 지시했을 때만 만든다. 질문, 잡담, 조회에는 action을 null로 둔다.',
-                '허용된 action은 딱 두 가지다.',
+                '허용된 action은 세 가지다.',
                 '1) {"type":"add_report","deptId":"dept1~dept7 중 실제 id","reportType":"원장 지시","content":"보고함에 등록할 지시 내용"}',
                 '2) {"type":"add_secretary_note","content":"비서 노트에 기록할 메모 내용"}',
-                '삭제, 결제, 설정 변경, 외부 전송 같은 위험 작업은 직접 실행하지 않는다. 다만 원장님이 삭제·변경 처리를 요청하면, 실제 실행 대신 해당 부서 보고함에 "원장님 확인 후 삭제/처리 검토 요청: (구체 내용)"으로 add_report action을 바로 등록하고, 담당 매니저에게 전달해 두었다고 답한다.',
+                '3) {"type":"dept_action","dept":"interview|modified|timetable|homework|classschedule|pattern","op":"delete|update|create","targetLabel":"사람이 읽을 정확한 대상 이름·날짜","match":{...},"payload":{...},"summary":"수행할 작업 한 줄 설명"}',
+                'dept_action은 원장님이 interview(상담·인터뷰)·modified(변형문제)·timetable(시간표)·homework(숙제)·classschedule(수업 진도)·pattern(패턴/오답) 중 한 부서의 실제 DB 기록을 삭제·수정·추가하라고 지시했을 때만 만든다. 이 action은 즉시 실행되지 않고, 포털이 실제 DB에서 대상을 다시 찾아 원장님께 [실행]/[취소] 확인 카드를 띄운 뒤 원장님이 실행을 눌러야 반영된다. reply에서는 확인 카드를 띄웠다고 말한다.',
+                'dept_action의 match에는 [현재 포털 상태]의 실시간 DB에 보이는 실제 이름·날짜·수업·회차를 정확히 넣는다. DB에 없는 대상은 지어내지 않는다.',
+                '- interview(상담·인터뷰): op delete/update → match {"student":"학생명","date":"YYYY-MM-DD(선택)","time":"HH:MM(선택)"} 또는 {"docId":"..."}; update payload는 바꿀 값만 {"done":true/false,"memo":"...","date":"...","time":"...","phone":"...","purpose":"...","target":"..."}; op create → payload {"student":"...","date":"YYYY-MM-DD","time":"HH:MM","target":"...","phone":"...","purpose":"...","memo":"..."}',
+                '- timetable(시간표): op delete/update → match {"name":"반 이름","day":"화(선택)","start":"HH:MM(선택)"} 또는 {"docId":"..."}; update payload는 바꿀 값만 {"name","day","start","end","note","color"}',
+                '- homework(숙제): 중·고등부 op update → match {"grade":"중2","name":"학생명","date":"YYYY-MM-DD" 또는 "satKey":"YYYY-MM-DD","subject":"Reading|Listening|Grammar|Voca|Etc"} + payload {"done":true/false,"text":"숙제 내용(선택)"}; 초등부(초5·초6) op update → match {"grade":"초6","name":"학생명","satKey 또는 date":"...","day":"토|일|월|화|수|목|금","item":"숙제 항목 일부(선택)","itemIndex":0(선택)} + payload {"done":true/false}; 과제 항목 삭제 → op delete → match {"grade":"초6","date 또는 satKey":"...","day":"토","item":"삭제할 항목 일부"}',
+                '- classschedule(수업 일정/진도): op delete/update → match {"division":"middle|high","className":"반","subject":"과목","date":"YYYY-MM-DD(선택)","progress":"진도 일부(선택)"} 또는 {"logId":"..."}; update payload는 바꿀 값만 {"progress":"...","homework":"...","date":"...","subject":"...","className":"..."}',
+                '- pattern(패턴/오답): op update(메모 수정) → match {"student":"학생명","grade":"고2(선택)"} + payload {"memoType":"mock|school","text":"새 메모 전체"}; op delete(회차 삭제) → match {"student":"학생명","examTitle":"회차명"} + payload {"deleteScope":"exam"}; op delete(학생 전체 삭제) → match {"student":"학생명","grade":"고2"} + payload {"deleteScope":"student"}',
+                '- modified(변형문제): op update(승인·보관함 저장) → match {"area":"variant_job"} + payload {"status":"APPROVED_DEPLOYED"}; op delete(보관함 항목 삭제) → match {"area":"variant_archive","jobId":"..." 또는 "school":"...","term":"..."}; op delete(미러 작업 삭제) → match {"area":"variant_job"}',
+                '- 대상이 두 건 이상 겹칠 수 있으면 match에 날짜·시간·과목 등 구분 정보를 더 넣는다. 급여(payroll)·입학대기(waitinglist)·리뷰(review)·선생님(teachers)·오답노트(wronganswernote)와 결제·설정 변경·외부 전송은 dept_action으로 만들지 말고, 해당 부서 add_report로 검토 요청을 남기거나 직접 확인이 필요하다고 답한다.',
                 '응답은 반드시 JSON 객체 하나만 출력한다: {"reply":"...","action":null 또는 위 action 객체}',
                 '',
                 '[현재 포털 상태]',
@@ -5093,6 +6329,151 @@
         // ---------------------------------------------------------------
         // 대화 타임라인 렌더링
         // ---------------------------------------------------------------
+        function leoDeptCardFieldsHtml(fields) {
+            if (!Array.isArray(fields) || !fields.length) return '';
+            return `<div class="mt-2 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-700 px-3 py-2 space-y-1">${fields.map(f => `<div class="flex gap-2 text-[12px] leading-snug"><span class="shrink-0 w-[76px] font-bold text-slate-500 dark:text-slate-400">${leoChatEsc(f.key)}</span><span class="font-semibold text-slate-800 dark:text-slate-100 break-words whitespace-pre-wrap">${leoChatEsc(f.value)}</span></div>`).join('')}</div>`;
+        }
+
+        function leoDeptCardChangesHtml(changes) {
+            if (!Array.isArray(changes) || !changes.length) return '';
+            return `<div class="mt-2 space-y-1">${changes.map(c => `<div class="rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 px-2.5 py-1.5 text-[12px]"><span class="font-extrabold text-amber-700 dark:text-amber-300">${leoChatEsc(c.key)}</span><div class="text-slate-600 dark:text-slate-300"><span class="line-through opacity-70">${leoChatEsc(c.from)}</span> → <span class="font-bold text-slate-900 dark:text-white">${leoChatEsc(c.to)}</span></div></div>`).join('')}</div>`;
+        }
+
+        function renderSeaDeptActionCard(card, en) {
+            if (!card || typeof card !== 'object') return '';
+            const c = card;
+            const opLabel = en ? ({ delete: 'Delete', update: 'Update', create: 'Create' }[c.op] || c.op || '') : ({ delete: '삭제', update: '수정', create: '추가' }[c.op] || c.op || '');
+            const isDelete = c.op === 'delete';
+            const opBadge = isDelete ? 'bg-rose-600 text-white' : (c.op === 'create' ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white');
+            const st = c.status || 'pending';
+            let borderCls = 'border-sky-300 dark:border-sky-700/70';
+            if (st === 'done') borderCls = 'border-emerald-400 dark:border-emerald-700/80';
+            else if (st === 'failed' || st === 'invalid') borderCls = 'border-rose-300 dark:border-rose-800/70';
+            else if (st === 'not_found' || st === 'ambiguous' || st === 'cancelled') borderCls = 'border-amber-300 dark:border-amber-800/70';
+            else if (isDelete) borderCls = 'border-rose-300 dark:border-rose-700/70';
+            const manager = c.manager || '';
+            const deptName = c.deptName || '';
+            const head = `<div class="flex flex-wrap items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded-full ${opBadge} text-[10px] font-extrabold">${leoChatEsc(opLabel)}</span>
+                    <span class="px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-extrabold">${leoChatEsc(manager)}${deptName ? ' · ' + leoChatEsc(deptName) : ''}</span>
+                    <span class="ml-auto px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-extrabold">${en ? 'AI Manager Action' : '매니저 실행 카드'}</span>
+                </div>`;
+            const summaryHtml = c.summary ? `<div class="mt-1.5 font-extrabold text-slate-900 dark:text-white text-[14px] leading-snug">${leoChatEsc(c.summary)}</div>` : '';
+            const targetTitle = c.display && c.display.title ? `<div class="mt-2 text-[12px] font-bold text-slate-700 dark:text-slate-200">🎯 ${leoChatEsc(c.display.title)}</div>` : '';
+            const targetFields = c.display ? leoDeptCardFieldsHtml(c.display.fields) : '';
+            const changesHtml = leoDeptCardChangesHtml(c.changes);
+            const warnHtml = c.warning ? `<div class="mt-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 px-2.5 py-1.5 text-[12px] font-bold text-rose-700 dark:text-rose-200">⚠️ ${leoChatEsc(c.warning)}</div>` : '';
+            let statusHtml = '';
+            let actionsHtml = '';
+            if (st === 'pending') {
+                statusHtml = isDelete ? `<div class="mt-2 text-[11px] font-bold text-rose-500">${en ? 'Pressing Execute will permanently delete this item in the real Firestore DB.' : '실행을 누르면 실제 Firestore DB에서 이 항목이 삭제됩니다. 되돌릴 수 없습니다.'}</div>` : '';
+                const btnCls = isDelete ? 'bg-rose-600 hover:bg-rose-500' : 'bg-sky-600 hover:bg-sky-500';
+                const btnLabel = isDelete ? (en ? '🗑 Execute Delete' : '🗑 실행 (삭제)') : (en ? '✅ Execute' : '✅ 실행');
+                actionsHtml = `<div class="mt-3 flex flex-wrap gap-2">
+                        <button type="button" onclick="seaDeptCardExecute('${leoChatEsc(c.id)}')" class="${btnCls} text-white px-4 py-2 rounded-xl text-[13px] font-extrabold shadow-sm">${btnLabel}</button>
+                        <button type="button" onclick="seaDeptCardCancel('${leoChatEsc(c.id)}')" class="bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-100 px-4 py-2 rounded-xl text-[13px] font-bold">${en ? 'Cancel' : '취소'}</button>
+                    </div>`;
+            } else if (st === 'running') {
+                statusHtml = `<div class="mt-3 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/60 px-3 py-2 text-[13px] font-extrabold text-sky-700 dark:text-sky-200 animate-pulse">⏳ ${en ? 'Writing to the real DB…' : '실제 DB에 반영하는 중입니다…'}</div>`;
+            } else if (st === 'done') {
+                statusHtml = `<div class="mt-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/70 px-3 py-2.5 text-[13px] text-emerald-800 dark:text-emerald-100">
+                        <div class="font-extrabold">✅ [${leoChatEsc(manager)}] ${en ? 'Real DB action completed' : '실제 DB 처리 완료'}</div>
+                        ${c.resultMessage ? `<div class="mt-1 font-bold leading-snug">${leoChatEsc(c.resultMessage)}</div>` : ''}
+                        ${c.resultDetails ? `<div class="mt-1.5 text-[12px] whitespace-pre-line text-emerald-700 dark:text-emerald-200">${leoChatEsc(c.resultDetails)}</div>` : ''}
+                        ${c.eventId ? `<div class="mt-1.5 text-[11px] text-emerald-600 dark:text-emerald-300">📨 ${en ? 'Logged to company_events' : '통합 보고함(company_events)에 처리 완료 기록됨'} · ${leoChatEsc(c.eventId)}</div>` : ''}
+                        ${c.eventWarning ? `<div class="mt-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-300">⚠️ ${en ? 'DB action done, but the company_events log failed: ' : 'DB 처리는 됐지만 보고함 기록에 실패: '}${leoChatEsc(c.eventWarning)}</div>` : ''}
+                    </div>`;
+            } else if (st === 'failed') {
+                statusHtml = `<div class="mt-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800/70 px-3 py-2.5 text-[13px] text-rose-700 dark:text-rose-200">
+                        <div class="font-extrabold">❌ ${en ? 'Action failed — the DB was not changed' : '처리 실패 — DB는 변경되지 않았습니다'}</div>
+                        <div class="mt-1 font-bold break-words">${leoChatEsc(c.error || c.message || '알 수 없는 오류')}</div>
+                    </div>`;
+            } else if (st === 'cancelled') {
+                statusHtml = `<div class="mt-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-[13px] font-bold text-slate-600 dark:text-slate-300">🚫 ${en ? 'Cancelled — the DB was not changed.' : '취소했습니다 — DB는 변경되지 않았습니다.'}</div>`;
+            } else if (st === 'not_found') {
+                statusHtml = `<div class="mt-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/70 px-3 py-2.5 text-[13px] text-amber-800 dark:text-amber-100">
+                        <div class="font-extrabold">⚠️ ${en ? 'Target not found in the real DB — nothing was executed' : '실제 DB에서 대상을 찾지 못했습니다 — 실행하지 않았습니다'}</div>
+                        <div class="mt-1 font-bold">${leoChatEsc(c.message || '')}</div>
+                    </div>`;
+            } else if (st === 'ambiguous') {
+                const candHtml = (Array.isArray(c.candidates) ? c.candidates : []).map((cd, i) => `<div class="mt-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/60 px-3 py-2"><div class="text-[12px] font-extrabold text-amber-800 dark:text-amber-200">${i + 1}. ${leoChatEsc(cd.title || '')}</div>${leoDeptCardFieldsHtml(cd.fields)}</div>`).join('');
+                statusHtml = `<div class="mt-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/70 px-3 py-2.5 text-[13px] text-amber-800 dark:text-amber-100">
+                        <div class="font-extrabold">⚠️ ${en ? 'Multiple matches — target selection/reconfirmation needed (not executed)' : '후보가 여러 건입니다 — 대상 선택/재확인 필요 (실행하지 않았습니다)'}</div>
+                        <div class="mt-1 font-bold">${leoChatEsc(c.message || '')}</div>
+                        ${candHtml}
+                    </div>`;
+            } else {
+                statusHtml = `<div class="mt-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800/70 px-3 py-2.5 text-[13px] text-rose-700 dark:text-rose-200">
+                        <div class="font-extrabold">⚠️ ${en ? 'Cannot execute this action' : '실행할 수 없습니다'}</div>
+                        <div class="mt-1 font-bold break-words">${leoChatEsc(c.message || c.error || '')}</div>
+                    </div>`;
+            }
+            return `<div class="rounded-2xl border-2 ${borderCls} bg-white dark:bg-slate-900 px-4 py-3 text-[13px] shadow-sm">
+                    ${head}${summaryHtml}${targetTitle}${targetFields}${changesHtml}${warnHtml}${statusHtml}${actionsHtml}
+                </div>`;
+        }
+
+        async function prepareSeaDeptActionCard(action) {
+            try {
+                if (!window.SeaDeptExec || typeof window.SeaDeptExec.prepare !== 'function') {
+                    return { id: 'dc_err_' + Date.now(), action: action || {}, dept: '', op: '', manager: '', deptName: '', status: 'invalid', message: '매니저 실행 엔진이 아직 준비되지 않았습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.', changes: [], candidates: [] };
+                }
+                return await window.SeaDeptExec.prepare(action);
+            } catch (e) {
+                return { id: 'dc_err_' + Date.now(), action: action || {}, dept: '', op: '', manager: '', deptName: '', status: 'failed', error: (e && ((e.code ? e.code + ' · ' : '') + (e.message || String(e)))) || '알 수 없는 오류', changes: [], candidates: [] };
+            }
+        }
+
+        function appendLeoDeptActionCard(card) {
+            leoLiveMessages.push({ role: 'dept_action', text: '', card });
+            renderLeoChatTimeline();
+        }
+
+        window.seaDeptCardExecute = async function(cardId) {
+            const msg = leoLiveMessages.find(m => m && m.role === 'dept_action' && m.card && m.card.id === cardId);
+            if (!msg) return;
+            const card = msg.card;
+            if (card.status !== 'pending') return;
+            if (!isLeoPortalUnlockedSafe()) {
+                card.status = 'failed';
+                card.error = '포털 잠금 상태에서는 실행할 수 없습니다.';
+                renderLeoChatTimeline();
+                return;
+            }
+            card.status = 'running';
+            renderLeoChatTimeline();
+            let res = null;
+            try {
+                res = await window.SeaDeptExec.execute(card);
+            } catch (e) {
+                res = { ok: false, error: (e && ((e.code ? e.code + ' · ' : '') + (e.message || String(e)))) || '알 수 없는 오류' };
+            }
+            if (res && res.ok) {
+                card.status = 'done';
+                card.resultMessage = res.message || '실제 DB 처리 완료';
+                card.resultDetails = res.details || '';
+                card.eventId = res.eventId || '';
+                card.eventWarning = res.eventOk === false ? (res.eventError || 'company_events 기록 실패') : '';
+            } else {
+                card.status = 'failed';
+                card.error = (res && res.error) || '알 수 없는 오류';
+            }
+            renderLeoChatTimeline();
+            if (card.status === 'done') {
+                try { await window.refreshLeoLiveDeptSnapshot(true); } catch (e) {}
+                try { if (typeof window.refreshSeaPipelineState === 'function') window.refreshSeaPipelineState(true); } catch (e) {}
+            }
+        };
+
+        window.seaDeptCardCancel = function(cardId) {
+            const msg = leoLiveMessages.find(m => m && m.role === 'dept_action' && m.card && m.card.id === cardId);
+            if (!msg) return;
+            const card = msg.card;
+            if (card.status !== 'pending') return;
+            card.status = 'cancelled';
+            renderLeoChatTimeline();
+        };
+
         function renderLeoChatTimeline() {
             const tl = document.getElementById('leo-chat-timeline');
             if (!tl) return;
@@ -5127,6 +6508,8 @@
                             <div class="inline-flex items-center gap-1 px-2 py-0.5 mb-1 rounded-full bg-emerald-600 text-white text-[11px] font-extrabold">${en ? '✅ Action Done' : '✅ 조치 완료'}</div>
                             <div class="font-bold whitespace-pre-line">${textHtml}</div>
                         </div>`);
+                } else if (m.role === 'dept_action' && m.card) {
+                    rows.push(renderSeaDeptActionCard(m.card, en));
                 } else if (m.role === 'notice') {
                     const tone = m.tone === 'rose'
                         ? 'border-rose-300 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-200'
@@ -5148,7 +6531,8 @@
         function appendLeoMessage(role, text, opts = {}) {
             leoLiveMessages.push({
                 role, text: String(text ?? ''), badge: opts.badge || null, tone: opts.tone || null,
-                textKey: opts.textKey || null, badgeKey: opts.badgeKey || null
+                textKey: opts.textKey || null, badgeKey: opts.badgeKey || null,
+                card: opts.card || null
             });
             renderLeoChatTimeline();
         }
@@ -5640,7 +7024,19 @@
             leoLiveThinking = false;
             appendLeoMessage('leo', replyText);
             let actionSpeech = '';
-            if (action) {
+            const actionType = action && typeof action === 'object' ? String(action.type || '').trim() : '';
+            if (actionType === 'dept_action') {
+                leoLiveThinking = true;
+                renderLeoChatTimeline();
+                const card = await prepareSeaDeptActionCard(action);
+                if (seq !== leoLiveRequestSeq) return;
+                leoLiveThinking = false;
+                appendLeoDeptActionCard(card);
+                if (card.status === 'pending') actionSpeech = leoT('실제 DB에서 대상을 찾아 확인 카드로 띄웠습니다. 실행을 누르시면 담당 매니저가 처리하겠습니다.', 'I found the target in the live DB and opened a confirmation card. Press Execute and the manager will carry it out.');
+                else if (card.status === 'ambiguous') actionSpeech = leoT('후보가 여러 건이라 바로 실행하지 않고 확인 카드에 후보를 띄웠습니다. 대상을 더 정확히 말씀해 주세요.', 'There is more than one match, so I listed the candidates in the card instead of executing. Please be more specific.');
+                else if (card.status === 'not_found') actionSpeech = leoT('실제 DB에서 대상을 찾지 못해 실행하지 않았습니다.', 'I could not find that target in the live DB, so nothing was executed.');
+                else if (card.status === 'invalid' || card.status === 'failed') actionSpeech = leoT('확인 카드에 표시한 문제 때문에 실행하지 않았습니다.', 'Nothing was executed because of the issue shown in the card.');
+            } else if (action) {
                 const result = executeLeoAction(action);
                 if (result && result.ok) {
                     appendLeoMessage('action', result.card);
