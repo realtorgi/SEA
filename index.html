@@ -5664,7 +5664,7 @@
                         for (const item of localOnly.slice(0, 30)) {
                             try { if (await saveVariantArchiveToCloud(item)) migrated = true; } catch (e) { console.warn('variant_archive migrate warning:', e); }
                         }
-                        if (migrated) saveVariantArchiveList(mergeVariantArchiveLists(cloudList, getVariantArchiveList()).slice(0, SEA_VARIANT_ARCHIVE_MAX));
+                        if (migrated) saveVariantArchiveList(merged.slice(0, SEA_VARIANT_ARCHIVE_MAX));
                     }
                 } catch (e) { console.warn('variant_archive migration warning:', e); }
                 try { renderSeaPipelineUi(); } catch (e) {}
