@@ -18,6 +18,16 @@ function dateInSeoul(now = new Date()) {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+// GitHub Actions cron(7 14 * * * UTC = 23:07 KST)이 지연되면 다음 날 00:00~11:59 KST에 실행된다.
+// KST 정오(12:00) 이전 실행은 전날 밤 11시 보고로 귀속되도록 날짜 계산 시각을 12시간 앞당긴다.
+// 검증: 23:07 KST -> 당일 11:07 / 00:30·06:15·08:45 KST -> 전날 / 15:00 KST 수동 실행 -> 당일 03:00.
+// (8시간 보정은 07:59 KST까지만 전날로 귀속되어 08:00~11:59 KST 실행을 당일로 계산하므로 12시간으로 맞춤)
+const REPORT_DATE_SHIFT_MS = 12 * 60 * 60 * 1000;
+
+function reportDateInSeoul(now = new Date()) {
+  return dateInSeoul(new Date(now.getTime() - REPORT_DATE_SHIFT_MS));
+}
+
 function getSaturdayKey(dateKey) {
   const date = new Date(`${dateKey}T12:00:00Z`);
   const daysSinceSaturday = (date.getUTCDay() + 1) % 7;
@@ -229,7 +239,7 @@ async function publishNightlyTeamReports() {
     'seattlegi', 'sea-timetable', 'sea-patten',
     'seattle-english-prep', 'sea-modified', 'sea-payroll'
   ];
-  const dateKey = dateInSeoul();
+  const dateKey = reportDateInSeoul();
 
   for (const projectId of projects) {
     PROJECT_ID = projectId;
@@ -251,4 +261,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { publishNightlyTeamReports };
+module.exports = { publishNightlyTeamReports, dateInSeoul, reportDateInSeoul };
