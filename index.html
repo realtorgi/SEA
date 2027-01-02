@@ -1790,6 +1790,28 @@
             const b = leoLiveDocData(primary.buddy);
             if (b && typeof b === 'object' && Object.keys(b).length) {
                 hasData = true;
+                if (sdexStr(b.schema) === 'g3-science-v1') {
+                    // 2027-01-02 buddy 개편: global_buddy_state 가 g3-science-v1(voovUrl·logs[]) 로 교체됨.
+                    // 예전 unitTitle/unitPages/students 대신 최신 회차·예정 수업 수·VooV 링크 설정 여부만 깔끔하게 요약한다.
+                    const bLogs = Array.isArray(b.logs) ? b.logs.filter(l => l && typeof l === 'object') : [];
+                    const bDone = bLogs.filter(l => sdexStr(l.status) === 'completed').length;
+                    const bPlanned = bLogs.length - bDone;
+                    const bDate = v => sdexStr(v).slice(0, 10);
+                    const bSession = l => Number(l && l.session) === 2 ? 2 : 1;
+                    const bSorted = bLogs.slice().sort((x, y) => (bDate(x.date) + '-S' + bSession(x)).localeCompare(bDate(y.date) + '-S' + bSession(y)));
+                    const bLatest = bSorted.length ? bSorted[bSorted.length - 1] : null;
+                    const bToday = sdexTodayKey();
+                    const bUpcoming = bSorted.filter(l => sdexStr(l.status) !== 'completed' && bDate(l.date) >= bToday);
+                    const bNext = bUpcoming[0] || null;
+                    const bVoov = Boolean(sdexStr(b.voovUrl));
+                    const bUpdated = b.updatedAt ? leoLiveKstDateKey(new Date(b.updatedAt)) : '';
+                    const bLogKo = l => `Session ${bSession(l)} · ${bDate(l.date) || '날짜 미정'} · ${sdexStr(l.status) === 'completed' ? '완료' : '예정'}${sdexStr(l.planPages) ? ' · ' + leoLiveTrunc(sdexStr(l.planPages), 24) : ''}`;
+                    const bLogEn = l => `Session ${bSession(l)} · ${bDate(l.date) || 'no date'} · ${sdexStr(l.status) === 'completed' ? 'completed' : 'planned'}${sdexStr(l.planPages) ? ' · ' + leoLiveTrunc(sdexStr(l.planPages), 24) : ''}`;
+                    lines.push(`버디 과학 수업 보드(seattlegi, global_buddy_state · g3-science-v1): 수업 기록 ${bLogs.length}개(완료 ${bDone} · 예정 ${bPlanned})${bLatest ? ' · 최신 회차 ' + bLogKo(bLatest) : ''} · 다음 예정 수업 ${bNext ? bLogKo(bNext) : '없음'} · VooV 링크 ${bVoov ? '설정됨' : '미설정'}${bUpdated ? ' · 갱신 ' + bUpdated : ''}`);
+                    linesEn.push(`Buddy Science class board (seattlegi, global_buddy_state · g3-science-v1): ${bLogs.length} class logs (completed ${bDone} · planned ${bPlanned})${bLatest ? ' · latest ' + bLogEn(bLatest) : ''} · next planned class ${bNext ? bLogEn(bNext) : 'none'} · VooV link ${bVoov ? 'set' : 'not set'}${bUpdated ? ' · updated ' + bUpdated : ''}`);
+                    summary = `버디 과학 수업 보드(Science G3) · 수업 기록 ${bLogs.length}개(완료 ${bDone}·예정 ${bPlanned})${bLatest ? ' · 최신 ' + bLogKo(bLatest) : ''} · VooV 링크 ${bVoov ? '설정됨' : '미설정'}.`;
+                    summaryEn = `Buddy Science board (Science G3) · ${bLogs.length} class logs (completed ${bDone}·planned ${bPlanned})${bLatest ? ' · latest ' + bLogEn(bLatest) : ''} · VooV link ${bVoov ? 'set' : 'not set'}.`;
+                } else {
                 const statusesKo = ['수업 대기 중', '수업 진행 중', '수업 완료'];
                 const statusesEn = ['Standby', 'Live Now', 'Completed'];
                 const idx = Number(b.statusIdx) || 0;
@@ -1811,6 +1833,7 @@
                 }
                 summary = `버디 미션 ${b.unitTitle || ''} · 학생 ${students.length}명(한국 ${kr}·미국 ${us}) 출석 ${present}/${students.length}${sent ? ' · 리포트 발송 ' + sent : ''}.`;
                 summaryEn = `Buddy mission ${b.unitTitle || ''} · ${students.length} students (KR ${kr}·US ${us}), present ${present}/${students.length}${sent ? ' · report sent ' + sent : ''}.`;
+                }
             } else if (errors.buddy) {
                 lines.push(`버디 미션 DB: 읽지 못함 (${errors.buddy})`);
                 linesEn.push(`Buddy mission DB: unavailable (${errors.buddy})`);
@@ -1976,7 +1999,8 @@
             timetable: { deptId: 'dept1', manager: '서연 매니저', managerEn: 'Manager Seoyeon', deptName: '학사운영팀', deptNameEn: 'Academic Operations', actionUrl: 'https://realtorgi.github.io/timetable/' },
             homework: { deptId: 'dept2', manager: '지훈 매니저', managerEn: 'Manager Jihun', deptName: '과제관리팀', deptNameEn: 'Homework Management', actionUrl: 'https://realtorgi.github.io/homework/' },
             classschedule: { deptId: 'dept1', manager: '서연 매니저', managerEn: 'Manager Seoyeon', deptName: '학사운영팀', deptNameEn: 'Academic Operations', actionUrl: 'https://realtorgi.github.io/classschedule/' },
-            pattern: { deptId: 'dept3', manager: '알렉스 매니저', managerEn: 'Manager Alex', deptName: '데이터분석팀', deptNameEn: 'Data Analytics', actionUrl: 'https://realtorgi.github.io/pattern/' }
+            pattern: { deptId: 'dept3', manager: '알렉스 매니저', managerEn: 'Manager Alex', deptName: '데이터분석팀', deptNameEn: 'Data Analytics', actionUrl: 'https://realtorgi.github.io/pattern/' },
+            students: { deptId: 'dept2', manager: '지훈 + 알렉스 매니저', managerEn: 'Managers Jihun + Alex', deptName: '과제관리팀 + 데이터분석팀', deptNameEn: 'Homework Mgmt + Data Analytics', actionUrl: 'https://realtorgi.github.io/seaforstudents/' }
         };
         const SDEX_EXCLUDED_NOTE = '급여(payroll)·입학대기(waitinglist)·리뷰(review)·선생님(teachers)·오답노트(wronganswernote)는 자동 실행 대상에서 제외됩니다.';
         const SDEX_PATHS = {
@@ -3161,6 +3185,196 @@
         }
 
         // ---------------------------------------------------------------
+        // 5.5) students (신입생 전 부서 등록 — homework 명단 + pattern students + seaforstudents 자동 연동)
+        //   - homework: seattlegi settings/classData 의 해당 학년 배열에 이름 추가 (merge:true · 다른 학년·다른 필드 100% 보존)
+        //   - pattern: sea-patten artifacts/seattle-english-pattern-v1/public/data/students 에 학생 문서 생성
+        //              (pattern GRADE_MAP 은 m1~m3·g1~g3 뿐이라 초등부 초5·초6 은 pattern 에 등록하지 않는다)
+        //   - seaforstudents: 클라우드 명단(settings/classData)을 읽어 드롭다운에 자동 표시
+        // ---------------------------------------------------------------
+        const SDEX_GRADE_ORDER = ['초5', '초6', '중1', '중2', '중3', '고1', '고2', '고3'];
+        const SDEX_PATTERN_GRADE_CODE = { '중1': 'm1', '중2': 'm2', '중3': 'm3', '고1': 'g1', '고2': 'g2', '고3': 'g3' };
+        const SDEX_INITIAL_PIN = '1111';
+        function sdexNormGrade(v) {
+            const raw = sdexStr(v).replace(/\s+/g, '').toLowerCase();
+            if (!raw) return '';
+            if (SDEX_GRADE_ORDER.includes(raw)) return raw;
+            const m = raw.match(/^(초|중|고)(?:등학교|학교|등)?([1-6])(?:학년)?$/);
+            if (!m) return '';
+            const g = m[1] + m[2];
+            return SDEX_GRADE_ORDER.includes(g) ? g : '';
+        }
+        function sdexIsSecondaryGrade(grade) { return /^[중고]/.test(sdexStr(grade)); }
+        function sdexPatternHasStudent(docs, name, grade) {
+            const nameN = sdexNorm(name);
+            const gradeN = sdexNorm(grade);
+            const codeN = sdexNorm(SDEX_PATTERN_GRADE_CODE[grade] || '');
+            return (Array.isArray(docs) ? docs : []).filter(x => x && sdexNorm(x.name) === nameN && (sdexNorm(x.gradeLabel) === gradeN || (codeN && sdexNorm(x.grade) === codeN)));
+        }
+        function sdexRegisterFields(o) {
+            return [
+                { key: '등록 대상', value: `${o.name} · ${o.grade}${o.school ? ' · ' + o.school : ' · 학교 미입력'}` },
+                { key: '담당 매니저', value: '지훈 + 알렉스 매니저' },
+                { key: '반영 부서', value: o.isSecondary ? 'homework 명단 / pattern 성적 분석 / seaforstudents 자동 연동' : 'homework 명단 / seaforstudents 자동 연동' },
+                { key: 'pattern 성적 분석', value: o.isSecondary ? `${SDEX_PATTERN_GRADE_CODE[o.grade]} · ${o.grade} 학생 문서 생성 (초기 PIN 1111)` : '초등부는 pattern 대상 아님 — 등록하지 않음 (중1~고3만)' },
+                { key: '초기 PIN', value: `${SDEX_INITIAL_PIN} (첫 로그인 후 학생이 변경)` }
+            ];
+        }
+        async function sdexResolveRegisterStudent(action) {
+            const payload = (action && action.payload && typeof action.payload === 'object') ? action.payload : {};
+            const match = (action && action.match && typeof action.match === 'object') ? action.match : {};
+            const name = sdexStr(sdexPick(payload, ['name', 'student', 'studentName'])) || sdexStr(sdexPick(match, ['name', 'student', 'studentName']));
+            const gradeRaw = sdexPick(payload, ['grade', 'gradeLabel']) || sdexPick(match, ['grade', 'gradeLabel']);
+            const grade = sdexNormGrade(gradeRaw);
+            const school = sdexStr(sdexPick(payload, ['school', 'schoolName'])) || sdexStr(sdexPick(match, ['school', 'schoolName']));
+            if (!name || !grade) {
+                const missing = [];
+                if (!name) missing.push('이름');
+                if (!grade) missing.push('학년');
+                const gradeNote = (sdexStr(gradeRaw) && !grade) ? ` 학년 '${sdexStr(gradeRaw)}'은(는) ${SDEX_GRADE_ORDER.join('·')} 중 하나로 알려 주세요.` : '';
+                return sdexResult('invalid', { message: `신입생 등록에는 ${missing.join('·')}이(가) 필요합니다. 이름·학년을 지어내지 말고 원장님께 먼저 되물어 주세요.${gradeNote}` });
+            }
+            if (name.length > 40 || school.length > 60) return sdexResult('invalid', { message: '이름(40자) 또는 학교명(60자)이 너무 깁니다.' });
+            const roster = await sdexHomeworkRoster();
+            const hwNames = Array.isArray(roster[grade]) ? roster[grade].map(x => sdexStr(x)).filter(Boolean) : [];
+            const hwDup = hwNames.find(n => sdexNorm(n) === sdexNorm(name));
+            const isSecondary = sdexIsSecondaryGrade(grade);
+            const ddb = await sdexDbFor('pattern');
+            const pDocs = await sdexListCol(ddb, SDEX_PATHS.patternCol);
+            const pDups = sdexPatternHasStudent(pDocs, name, grade);
+            if (hwDup || pDups.length) {
+                const where = [];
+                if (hwDup) where.push(`homework 명단(${grade})`);
+                if (pDups.length) where.push(`pattern 성적 분석(${grade})`);
+                const fields = [
+                    { key: '등록 대상', value: `${name} · ${grade}${school ? ' · ' + school : ''}` },
+                    { key: '중복 위치', value: where.join(' · ') },
+                    { key: '결과', value: '이미 등록됨 — 새로 만들지 않았습니다' }
+                ];
+                if (pDups.length) fields.push({ key: '기존 문서 ID', value: pDups.map(x => sdexStr(x._id)).join(', ') });
+                return sdexResult('duplicate', {
+                    statusLabel: '이미 등록됨',
+                    message: `이미 등록됨: ${name} (${grade}) 학생이 ${where.join(' · ')}에 이미 있어 중복으로 만들지 않았습니다. 다른 학년으로 등록되어 있을 수 있으니 학년을 확인해 주세요.`,
+                    display: { title: `이미 등록됨 — ${name} (${grade})`, fields }
+                });
+            }
+            let patternDocId = '';
+            if (isSecondary) {
+                let idNum = Date.now();
+                const used = new Set(pDocs.map(d => String(d._id)));
+                while (used.has(String(idNum))) idNum += 1;
+                patternDocId = String(idNum);
+            }
+            return sdexResult('ok', {
+                target: { mode: 'register_student', name, grade, school, isSecondary, patternDocId, patternId: patternDocId ? Number(patternDocId) : null, hwCountBefore: hwNames.length, patternCountBefore: pDocs.length },
+                display: {
+                    title: `${name} · ${grade}${school ? ' · ' + school : ''} 신입생 등록`,
+                    fields: sdexRegisterFields({ name, grade, school, isSecondary })
+                },
+                changes: [
+                    { key: 'homework 명단', from: `${grade} ${hwNames.length}명`, to: `${grade} ${hwNames.length + 1}명 (${name} 추가)` },
+                    isSecondary
+                        ? { key: 'pattern 성적 분석', from: `학생 ${pDocs.length}명`, to: `학생 ${pDocs.length + 1}명 — ${name} 문서 생성 (${SDEX_PATTERN_GRADE_CODE[grade]} · ${grade} · PIN 1111 · 회차 0)` }
+                        : { key: 'pattern 성적 분석', from: '초등부는 pattern 대상 아님', to: '변경 없음 (중1~고3만 pattern 등록)' },
+                    { key: 'seaforstudents', from: '기존 명단', to: '자동 연동 — 클라우드 명단에서 드롭다운에 즉시 표시' }
+                ]
+            });
+        }
+        async function sdexExecRegisterStudent(action, card) {
+            const fs = firestoreMod;
+            const t = card.target || {};
+            const name = sdexStr(t.name);
+            const grade = sdexStr(t.grade);
+            const school = sdexStr(t.school);
+            const isSecondary = sdexIsSecondaryGrade(grade);
+            if (!name || !grade || !SDEX_GRADE_ORDER.includes(grade)) throw Object.assign(new Error('등록할 학생의 이름·학년 정보가 올바르지 않습니다.'), { code: 'INVALID_TARGET' });
+
+            // ① 실행 직전 다시 읽어 중복 확인 — 이미 있으면 절대 새로 만들지 않는다.
+            const rosterRef = fs.doc(db, 'settings', 'classData');
+            const rosterSnap = await fs.getDoc(rosterRef);
+            const rosterBefore = rosterSnap.exists() ? (rosterSnap.data() || {}) : {};
+            const hwNames = Array.isArray(rosterBefore[grade]) ? rosterBefore[grade].map(x => sdexStr(x)).filter(Boolean) : [];
+            if (hwNames.some(n => sdexNorm(n) === sdexNorm(name))) {
+                throw Object.assign(new Error(`이미 등록됨: ${grade} ${name} 학생이 homework 명단에 이미 있어 중복으로 등록하지 않았습니다.`), { code: 'DUPLICATE' });
+            }
+            const ddb = await sdexDbFor('pattern');
+            const pDocsBefore = await sdexListCol(ddb, SDEX_PATHS.patternCol);
+            const pDupsBefore = isSecondary ? sdexPatternHasStudent(pDocsBefore, name, grade) : [];
+            if (pDupsBefore.length) {
+                throw Object.assign(new Error(`이미 등록됨: ${grade} ${name} 학생이 pattern 성적 분석에 이미 있어 중복으로 등록하지 않았습니다.`), { code: 'DUPLICATE' });
+            }
+
+            // ② homework 명단: 해당 학년 배열에 이름만 추가 (merge:true 로 그 필드만 갱신 → 다른 학년·다른 필드 100% 보존)
+            const nextNames = hwNames.concat([name]);
+            await fs.setDoc(rosterRef, { [grade]: nextNames }, { merge: true });
+            const rosterAfterSnap = await fs.getDoc(rosterRef);
+            const rosterAfter = rosterAfterSnap.exists() ? (rosterAfterSnap.data() || {}) : {};
+            const afterNames = Array.isArray(rosterAfter[grade]) ? rosterAfter[grade].map(x => sdexStr(x)).filter(Boolean) : [];
+            if (afterNames.length !== nextNames.length || !afterNames.some(n => sdexNorm(n) === sdexNorm(name))) {
+                throw Object.assign(new Error('homework 명단에 이름을 추가한 뒤 다시 읽었을 때 반영되지 않았습니다.'), { code: 'VERIFY_FAILED' });
+            }
+            const beforeKeys = Object.keys(rosterBefore).filter(k => k !== grade);
+            const changedOther = beforeKeys.filter(k => JSON.stringify(rosterAfter[k]) !== JSON.stringify(rosterBefore[k]));
+            if (changedOther.length) {
+                throw Object.assign(new Error('homework 명단의 다른 학년 값이 예상과 달라졌습니다: ' + changedOther.join(', ')), { code: 'VERIFY_FAILED' });
+            }
+
+            // ③ pattern students: 중1~고3 만 학생 문서 생성 (초등부는 pattern 스키마(GRADE_MAP m1~g3)에 없어 등록하지 않음)
+            let patternDocId = '';
+            if (isSecondary) {
+                const gradeCode = SDEX_PATTERN_GRADE_CODE[grade];
+                let idNum = Date.now();
+                const used = new Set(pDocsBefore.map(d => String(d._id)));
+                while (used.has(String(idNum))) idNum += 1;
+                patternDocId = String(idNum);
+                const studentDoc = {
+                    id: idNum,
+                    name,
+                    grade: gradeCode,
+                    gradeLabel: grade,
+                    school: school || '',
+                    pin: SDEX_INITIAL_PIN,
+                    pinChanged: false,
+                    exams: [],
+                    mockMemo: '',
+                    schoolMemo: '',
+                    memo: ''
+                };
+                const docRef = fs.doc(ddb, ...SDEX_PATHS.patternCol, patternDocId);
+                await fs.setDoc(docRef, studentDoc, { merge: false });
+                const back = await fs.getDoc(docRef);
+                if (!back.exists()) throw Object.assign(new Error('pattern 학생 문서를 만든 뒤 다시 읽었을 때 보이지 않습니다.'), { code: 'VERIFY_FAILED' });
+                const st = back.data() || {};
+                if (sdexStr(st.name) !== name || sdexStr(st.grade) !== gradeCode || sdexStr(st.gradeLabel) !== grade || sdexStr(st.pin) !== SDEX_INITIAL_PIN || st.pinChanged !== false || !Array.isArray(st.exams) || st.exams.length !== 0) {
+                    throw Object.assign(new Error('pattern 학생 문서 생성 후 다시 읽었을 때 값이 미리보기와 다릅니다.'), { code: 'VERIFY_FAILED' });
+                }
+            }
+
+            const schoolText = school || '(미입력)';
+            return {
+                action: 'CREATED',
+                recordId: patternDocId ? `pattern/${patternDocId}` : `homework/classData#${grade}`,
+                title: `신입생 전 부서 등록 완료 — ${name} (${grade}${school ? ' · ' + school : ''})`,
+                eventTitle: `[신입생 전 부서 등록 완료] ${name} (${grade}${school ? ' · ' + school : ''})`,
+                summary: `${name} (${grade}${school ? ' · ' + school : ''}) 학생을 신입생으로 등록했습니다. homework 명단에 추가되었고${isSecondary ? ', pattern 성적 분석 학생 문서도 생성되었습니다' : ' (초등부는 pattern 대상 제외)'}. seaforstudents 명단에 자동으로 표시됩니다. 초기 PIN은 1111입니다.`,
+                details: [
+                    `· 이름: ${name}`,
+                    `· 학년: ${grade}`,
+                    `· 학교: ${schoolText}`,
+                    `· homework 명단: ${grade} ${hwNames.length}명 → ${nextNames.length}명 (${name} 추가)`,
+                    isSecondary ? `· pattern 성적 분석: 학생 문서 생성됨 (문서 ID ${patternDocId} · ${SDEX_PATTERN_GRADE_CODE[grade]} ${grade} · PIN ${SDEX_INITIAL_PIN} · pinChanged false · 회차 0)` : '· pattern 성적 분석: 변경 없음 (초등부는 pattern 대상 아님)',
+                    '· seaforstudents: 클라우드 명단(settings/classData) 자동 연동 — 드롭다운에 즉시 표시',
+                    `· 초기 PIN: ${SDEX_INITIAL_PIN} (학생이 첫 로그인 후 변경)`
+                ].join('\n'),
+                meta: [
+                    { key: '이름', value: name },
+                    { key: '학년', value: grade },
+                    { key: '학교', value: schoolText },
+                    { key: '초기 PIN', value: SDEX_INITIAL_PIN }
+                ]
+            };
+        }
+
+        // ---------------------------------------------------------------
         // 6) modified (sea-modified: mirror/variant_jobs · variant_archive)
         // ---------------------------------------------------------------
         function sdexModifiedJobFields(v) {
@@ -3347,7 +3561,7 @@
                 manager: meta.manager,
                 action: actionUpper,
                 status: actionUpper,
-                title: `[매니저 실행 완료] ${execRes.title}`,
+                title: execRes.eventTitle || `[매니저 실행 완료] ${execRes.title}`,
                 summary: execRes.summary || '',
                 details: execRes.details || '',
                 meta: Array.isArray(execRes.meta) ? execRes.meta : [],
@@ -3367,8 +3581,10 @@
             excludedNote: SDEX_EXCLUDED_NOTE,
             async prepare(action) {
                 const raw = action && typeof action === 'object' ? action : {};
-                const dept = sdexStr(raw.dept).toLowerCase();
                 const op = sdexStr(raw.op).toLowerCase();
+                const rawDept = sdexStr(raw.dept).toLowerCase();
+                // 신입생 등록은 dept:"all" 또는 dept:"students" 어느 쪽으로 와도 students 등록으로 처리한다.
+                const dept = (op === 'register_student' && (rawDept === 'all' || rawDept === 'students')) ? 'students' : rawDept;
                 const cardBase = {
                     id: 'dc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
                     action: Object.assign({}, raw, { dept, op }),
@@ -3386,8 +3602,12 @@
                     return Object.assign(cardBase, { status: 'invalid', message: `지원하지 않는 부서입니다: '${dept || '(비어 있음)'}'. 실행 가능한 부서는 ${known} 이며, ${SDEX_EXCLUDED_NOTE}` });
                 }
                 cardBase.deptId = meta.deptId; cardBase.manager = meta.manager; cardBase.deptName = meta.deptName; cardBase.actionUrl = meta.actionUrl;
-                if (!['delete', 'update', 'create'].includes(op)) {
-                    return Object.assign(cardBase, { status: 'invalid', message: `지원하지 않는 작업 종류입니다: '${raw.op || '(비어 있음)'}' (delete/update/create만 가능)` });
+                if (dept === 'students') {
+                    if (op !== 'register_student') {
+                        return Object.assign(cardBase, { status: 'invalid', message: `students(신입생 등록) 부서는 register_student 작업만 지원합니다: '${raw.op || '(비어 있음)'}'` });
+                    }
+                } else if (!['delete', 'update', 'create'].includes(op)) {
+                    return Object.assign(cardBase, { status: 'invalid', message: `지원하지 않는 작업 종류입니다: '${raw.op || '(비어 있음)'}' (delete/update/create만 가능, 신입생 등록은 dept:"students" + op:"register_student")` });
                 }
                 if (!sdexIsUnlocked()) {
                     return Object.assign(cardBase, { status: 'invalid', message: '포털 잠금 상태에서는 DB 작업을 실행할 수 없습니다.' });
@@ -3395,7 +3615,8 @@
                 try {
                     await sdexEnsureReady();
                     let res;
-                    if (dept === 'interview') res = await sdexResolveInterview(raw);
+                    if (dept === 'students') res = await sdexResolveRegisterStudent(raw);
+                    else if (dept === 'interview') res = await sdexResolveInterview(raw);
                     else if (dept === 'timetable') res = await sdexResolveTimetable(raw);
                     else if (dept === 'homework') res = await sdexResolveHomework(raw);
                     else if (dept === 'classschedule') res = await sdexResolveClassSchedule(raw);
@@ -3416,13 +3637,16 @@
                 }
             },
             async execute(card) {
-                const dept = card && card.action ? sdexStr(card.action.dept).toLowerCase() : '';
+                const execOp = card && card.action ? sdexStr(card.action.op).toLowerCase() : '';
+                let dept = card && card.action ? sdexStr(card.action.dept).toLowerCase() : '';
+                if (execOp === 'register_student' && (dept === 'all' || dept === '')) dept = 'students';
                 const meta = SDEX_DEPT_META[dept];
                 if (!meta || !card || !card.target) return { ok: false, error: '실행할 대상 정보가 없습니다.' };
                 try {
                     await sdexEnsureReady();
                     let execRes;
-                    if (dept === 'interview') execRes = await sdexExecInterview(card.action, card);
+                    if (dept === 'students') execRes = await sdexExecRegisterStudent(card.action, card);
+                    else if (dept === 'interview') execRes = await sdexExecInterview(card.action, card);
                     else if (dept === 'timetable') execRes = await sdexExecTimetable(card.action, card);
                     else if (dept === 'homework') execRes = await sdexExecHomework(card.action, card);
                     else if (dept === 'classschedule') execRes = await sdexExecClassSchedule(card.action, card);
@@ -5552,7 +5776,17 @@
             nav.innerHTML = html;
         }
 
-        function switchTab(tabId, title, url) {
+        // ── 서브앱 iframe ↔ 브라우저 뒤로 가기(history) 연동 (2027-01-02) ──────────────
+        // switchTab(): 서브앱 iframe 을 열 때 history.pushState({seaView:'iframe', tabId, title, url}, '', '#app-'+tabId).
+        //   · 이미 같은 tabId 의 iframe state 위라면 pushState 대신 replaceState 로만 갱신한다.
+        // popstate: history.state.seaView 가 'iframe' 이 아니면 goHome(true) — history 조작 없이 조직도 복귀 + iframe about:blank.
+        //   · 'iframe' state 로 돌아오면(앞으로 가기) history 조작 없이 그 서브앱만 다시 연다.
+        // ← 조직도 버튼(goHome()): history.back() 을 부르지 않고 조직도로 돌아간 뒤 state 를 home 으로 replaceState 정리한다.
+        function seaCleanPortalUrl() {
+            try { return window.location.pathname + window.location.search; } catch (e) { return null; }
+        }
+
+        function switchTab(tabId, title, url, fromHistory) {
             if (!url || !url.trim()) { showToast(uiT(`'${title}' 연결 URL이 설정되지 않았습니다.`, `No link URL is set for '${title}'.`)); return; }
             document.getElementById('current-system-title').innerText = title;
             document.getElementById('view-home').classList.add('hidden');
@@ -5567,17 +5801,48 @@
             const iframe = document.getElementById('active-iframe');
             if (iframe.src !== u.toString()) iframe.src = u.toString();
             syncIframeThemeState();
+            if (!fromHistory) {
+                try {
+                    const nextState = { seaView: 'iframe', tabId: String(tabId || ''), title: String(title || ''), url: String(url || '') };
+                    const hash = '#app-' + encodeURIComponent(String(tabId || ''));
+                    const cur = history.state;
+                    if (cur && cur.seaView === 'iframe' && String(cur.tabId) === String(tabId)) history.replaceState(nextState, '', hash);
+                    else history.pushState(nextState, '', hash);
+                } catch (e) {}
+            }
         }
 
-        function goHome() {
+        function goHome(skipHistory) {
             document.getElementById('current-system-title').innerText = currentLang === 'en' ? 'Enterprise Management Portal' : '통합 관리 포털';
             document.getElementById('view-iframe').classList.add('hidden');
             document.getElementById('view-home').classList.remove('hidden');
             const backBtn = document.getElementById('back-btn');
             backBtn.classList.remove('flex'); backBtn.classList.add('hidden');
             document.getElementById('edit-mode-btn').classList.remove('hidden');
-            document.getElementById('active-iframe').src = '';
+            const homeIframe = document.getElementById('active-iframe');
+            if (homeIframe && homeIframe.getAttribute('src') !== 'about:blank') homeIframe.src = 'about:blank';
+            if (!skipHistory) {
+                try {
+                    const st = history.state;
+                    if ((st && st.seaView === 'iframe') || /^#app-/.test(window.location.hash || '')) {
+                        history.replaceState({ seaView: 'home' }, '', seaCleanPortalUrl());
+                    }
+                } catch (e) {}
+            }
         }
+
+        window.addEventListener('popstate', function (ev) {
+            try {
+                const st = (ev && ev.state) || history.state;
+                if (st && st.seaView === 'iframe' && st.url) {
+                    switchTab(st.tabId || '', st.title || 'Sub-app', st.url, true);
+                    return;
+                }
+                goHome(true);
+            } catch (e) {
+                try { goHome(true); } catch (e2) {}
+            }
+        });
 
         function syncIframeThemeState() {
             const isDark = document.documentElement.classList.contains('dark');
@@ -6478,8 +6743,8 @@
                     'Up to three actions are allowed:',
                     '1) {"type":"add_report","deptId":"actual dept1~dept7 id","reportType":"Director Instruction","content":"instruction to register in reports"}',
                     '2) {"type":"add_secretary_note","content":"note to save in secretary notes"}',
-                    '3) {"type":"dept_action","dept":"interview|modified|timetable|homework|classschedule|pattern","op":"delete|update|create","targetLabel":"exact human-readable target name and date","match":{...},"payload":{...},"summary":"one-line description of the action"}',
-                    'Use dept_action ONLY when the Director instructs to actually delete, update, or add a record in one of these six live databases: interview, modified, timetable, homework, classschedule, pattern. It is never executed immediately: the portal re-reads the real DB, shows the Director a confirmation card with Execute and Cancel, and applies it only when the Director presses Execute. In reply, say you have opened the confirmation card.',
+                    '3) {"type":"dept_action","dept":"interview|modified|timetable|homework|classschedule|pattern|students","op":"delete|update|create|register_student","targetLabel":"exact human-readable target name and date","match":{...},"payload":{...},"summary":"one-line description of the action"}',
+                    'Use dept_action ONLY when the Director instructs to actually delete, update, or add a record in one of these six live databases (interview, modified, timetable, homework, classschedule, pattern), or to register a new student across all departments (dept "students", op "register_student"). It is never executed immediately: the portal re-reads the real DB, shows the Director a confirmation card with Execute and Cancel, and applies it only when the Director presses Execute. In reply, say you have opened the confirmation card.',
                     'For dept_action, put the exact real names, dates, classes and exam sessions shown in the live DB section into match. Never invent a target that is not in the DB.',
                     '- interview (consultations): op delete/update -> match {"student":"name","date":"YYYY-MM-DD (optional)","time":"HH:MM (optional)"} or {"docId":"..."}; update payload contains only the fields to change: {"done":true/false,"memo":"...","date":"...","time":"...","phone":"...","purpose":"...","target":"..."}; op create -> payload {"student":"...","date":"YYYY-MM-DD","time":"HH:MM","target":"...","phone":"...","purpose":"...","memo":"..."}',
                     '- timetable: op delete/update -> match {"name":"class name","day":"화 (optional)","start":"HH:MM (optional)"} or {"docId":"..."}; update payload contains only the fields to change: {"name","day","start","end","note","color"}',
@@ -6489,6 +6754,8 @@
                     'Example: "Fix Suhyeon\'s 2026 fall final wrong numbers to 12 and 18" -> action {"type":"dept_action","dept":"pattern","op":"update","targetLabel":"Suhyeon 2026 fall final","match":{"student":"수현","examTitle":"2026년 2학기 기말고사"},"payload":{"wrongNumbers":[12,18]},"summary":"Fix wrong numbers for Suhyeon 2026 fall final"} (inside {"reply":"...","action":{...}}). Always include "type":"dept_action". The examTitle must be the exact session title shown in the live DB.',
                     'Safety rule for pattern exam edits: NEVER invent question numbers, scores, grades, or reasons the Director did not state. If the Director did not say which numbers (or which score/grade), do not guess — ask which numbers in reply with action null, or file an add_report to the responsible department instead. Change ONLY the fields the Director mentioned and leave every other field of the exam untouched.',
                     '- modified (variant jobs): op update (approve and save to archive) -> match {"area":"variant_job"} + payload {"status":"APPROVED_DEPLOYED"}; op delete (archive item) -> match {"area":"variant_archive","jobId":"..." or "school":"...","term":"..."}; op delete (mirror job) -> match {"area":"variant_job"}',
+                    '- students (new student registration across all departments): op register_student -> payload {"name":"student name","grade":"초5|초6|중1|중2|중3|고1|고2|고3","school":"school name (optional)"}. When the Director tells you to register a new student, create {"type":"dept_action","dept":"students","op":"register_student","targetLabel":"name + grade + new student","payload":{"name":"...","grade":"...","school":"..."},"summary":"one-line description"}. Use ONLY the name, grade and school the Director stated. If the name or the grade is missing, NEVER invent it: set action to null and ask for the missing piece first in reply. Leave school out (or empty) when the Director did not say it. The confirmation card notes that elementary students (초5·초6) are registered in homework and seaforstudents only, while 중1~고3 are also registered in pattern.',
+                    'Example: "Register Hong Gildong, Mungyeong Girls Middle School, 중2 as a new student" -> action {"type":"dept_action","dept":"students","op":"register_student","targetLabel":"홍길동 중2 신입생","payload":{"name":"홍길동","grade":"중2","school":"문경여중"},"summary":"Register Hong Gildong (중2, 문경여중) as a new student"} (inside {"reply":"...","action":{...}}). Always include "type":"dept_action".',
                     '- If a target could match more than one record, add distinguishing details (date, time, subject) to match. Never create dept_action for payroll, waitinglist, review, teachers, wronganswernote, payments, settings changes, or external sending: for those, either register an add_report review request to the responsible department or say direct confirmation is needed.',
                     'Respond with exactly one JSON object: {"reply":"...","action":null or the action object above}',
                     '',
@@ -6505,8 +6772,8 @@
                 '허용된 action은 세 가지다.',
                 '1) {"type":"add_report","deptId":"dept1~dept7 중 실제 id","reportType":"원장 지시","content":"보고함에 등록할 지시 내용"}',
                 '2) {"type":"add_secretary_note","content":"비서 노트에 기록할 메모 내용"}',
-                '3) {"type":"dept_action","dept":"interview|modified|timetable|homework|classschedule|pattern","op":"delete|update|create","targetLabel":"사람이 읽을 정확한 대상 이름·날짜","match":{...},"payload":{...},"summary":"수행할 작업 한 줄 설명"}',
-                'dept_action은 원장님이 interview(상담·인터뷰)·modified(변형문제)·timetable(시간표)·homework(숙제)·classschedule(수업 진도)·pattern(패턴/오답) 중 한 부서의 실제 DB 기록을 삭제·수정·추가하라고 지시했을 때만 만든다. 이 action은 즉시 실행되지 않고, 포털이 실제 DB에서 대상을 다시 찾아 원장님께 [실행]/[취소] 확인 카드를 띄운 뒤 원장님이 실행을 눌러야 반영된다. reply에서는 확인 카드를 띄웠다고 말한다.',
+                '3) {"type":"dept_action","dept":"interview|modified|timetable|homework|classschedule|pattern|students","op":"delete|update|create|register_student","targetLabel":"사람이 읽을 정확한 대상 이름·날짜","match":{...},"payload":{...},"summary":"수행할 작업 한 줄 설명"}',
+                'dept_action은 원장님이 interview(상담·인터뷰)·modified(변형문제)·timetable(시간표)·homework(숙제)·classschedule(수업 진도)·pattern(패턴/오답) 중 한 부서의 실제 DB 기록을 삭제·수정·추가하라고 지시했을 때, 또는 신입생 전 부서 등록(dept "students", op "register_student")을 지시했을 때만 만든다. 이 action은 즉시 실행되지 않고, 포털이 실제 DB에서 대상을 다시 찾아 원장님께 [실행]/[취소] 확인 카드를 띄운 뒤 원장님이 실행을 눌러야 반영된다. reply에서는 확인 카드를 띄웠다고 말한다.',
                 'dept_action의 match에는 [현재 포털 상태]의 실시간 DB에 보이는 실제 이름·날짜·수업·회차를 정확히 넣는다. DB에 없는 대상은 지어내지 않는다.',
                 '- interview(상담·인터뷰): op delete/update → match {"student":"학생명","date":"YYYY-MM-DD(선택)","time":"HH:MM(선택)"} 또는 {"docId":"..."}; update payload는 바꿀 값만 {"done":true/false,"memo":"...","date":"...","time":"...","phone":"...","purpose":"...","target":"..."}; op create → payload {"student":"...","date":"YYYY-MM-DD","time":"HH:MM","target":"...","phone":"...","purpose":"...","memo":"..."}',
                 '- timetable(시간표): op delete/update → match {"name":"반 이름","day":"화(선택)","start":"HH:MM(선택)"} 또는 {"docId":"..."}; update payload는 바꿀 값만 {"name","day","start","end","note","color"}',
@@ -6516,6 +6783,8 @@
                 '예시: "수현 2026년 2학기 기말 오답 12, 18번으로 고쳐" → action {"type":"dept_action","dept":"pattern","op":"update","targetLabel":"수현 2026년 2학기 기말고사","match":{"student":"수현","examTitle":"2026년 2학기 기말고사"},"payload":{"wrongNumbers":[12,18]},"summary":"수현 2026년 2학기 기말 오답 번호 수정"} ({"reply":"...","action":{...}} 안에 넣는다). "type":"dept_action"을 반드시 포함한다. examTitle은 실시간 DB에 보이는 회차명 그대로 넣는다.',
                 '회차 수정 안전 규칙: 원장님이 말하지 않은 문항 번호·점수·등급·사유는 절대 지어내지 않는다. 몇 번 오답인지(또는 몇 점·몇 등급인지) 명시하지 않았으면 추측하지 말고, reply에서 몇 번인지 되묻거나(action은 null) 해당 부서 add_report로 넘긴다. 원장님이 말한 필드만 바꾸고 나머지 필드는 그대로 둔다.',
                 '- modified(변형문제): op update(승인·보관함 저장) → match {"area":"variant_job"} + payload {"status":"APPROVED_DEPLOYED"}; op delete(보관함 항목 삭제) → match {"area":"variant_archive","jobId":"..." 또는 "school":"...","term":"..."}; op delete(미러 작업 삭제) → match {"area":"variant_job"}',
+                '- students(신입생 전 부서 등록): op register_student → payload {"name":"학생 이름","grade":"초5|초6|중1|중2|중3|고1|고2|고3","school":"학교명(선택)"}. 원장님이 신입생 등록을 지시하면 {"type":"dept_action","dept":"students","op":"register_student","targetLabel":"이름 학년 신입생","payload":{"name":"...","grade":"...","school":"..."},"summary":"한 줄 설명"}을 만든다. 이름·학년·학교는 원장님이 말한 것만 넣고, 이름이나 학년이 빠지면 절대 지어내지 말고 action은 null로 두고 reply에서 먼저 되묻는다. 학교를 말하지 않았으면 school은 빼거나 빈 값으로 둔다. 초등부(초5·초6)는 homework·seaforstudents에만 등록되고 pattern에는 등록하지 않는다는 안내를 카드가 보여 준다.',
+                '예시: "홍길동, 문경여중, 중2 신입생 등록해" → action {"type":"dept_action","dept":"students","op":"register_student","targetLabel":"홍길동 중2 신입생","payload":{"name":"홍길동","grade":"중2","school":"문경여중"},"summary":"홍길동(중2·문경여중) 신입생 전 부서 등록"} ({"reply":"...","action":{...}} 안에 넣는다). "type":"dept_action"을 반드시 포함한다.',
                 '- 대상이 두 건 이상 겹칠 수 있으면 match에 날짜·시간·과목 등 구분 정보를 더 넣는다. 급여(payroll)·입학대기(waitinglist)·리뷰(review)·선생님(teachers)·오답노트(wronganswernote)와 결제·설정 변경·외부 전송은 dept_action으로 만들지 말고, 해당 부서 add_report로 검토 요청을 남기거나 직접 확인이 필요하다고 답한다.',
                 '응답은 반드시 JSON 객체 하나만 출력한다: {"reply":"...","action":null 또는 위 action 객체}',
                 '',
@@ -6631,14 +6900,15 @@
         function renderSeaDeptActionCard(card, en) {
             if (!card || typeof card !== 'object') return '';
             const c = card;
-            const opLabel = en ? ({ delete: 'Delete', update: 'Update', create: 'Create' }[c.op] || c.op || '') : ({ delete: '삭제', update: '수정', create: '추가' }[c.op] || c.op || '');
+            const opLabel = en ? ({ delete: 'Delete', update: 'Update', create: 'Create', register_student: 'Register Student' }[c.op] || c.op || '') : ({ delete: '삭제', update: '수정', create: '추가', register_student: '신입생 등록' }[c.op] || c.op || '');
             const isDelete = c.op === 'delete';
-            const opBadge = isDelete ? 'bg-rose-600 text-white' : (c.op === 'create' ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white');
+            const isCreateOp = c.op === 'create' || c.op === 'register_student';
+            const opBadge = isDelete ? 'bg-rose-600 text-white' : (isCreateOp ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white');
             const st = c.status || 'pending';
             let borderCls = 'border-sky-300 dark:border-sky-700/70';
             if (st === 'done') borderCls = 'border-emerald-400 dark:border-emerald-700/80';
             else if (st === 'failed' || st === 'invalid') borderCls = 'border-rose-300 dark:border-rose-800/70';
-            else if (st === 'not_found' || st === 'ambiguous' || st === 'cancelled') borderCls = 'border-amber-300 dark:border-amber-800/70';
+            else if (st === 'not_found' || st === 'ambiguous' || st === 'cancelled' || st === 'duplicate') borderCls = 'border-amber-300 dark:border-amber-800/70';
             else if (isDelete) borderCls = 'border-rose-300 dark:border-rose-700/70';
             const manager = c.manager || '';
             const deptName = c.deptName || '';
@@ -6690,6 +6960,11 @@
                         <div class="font-extrabold">⚠️ ${en ? 'Multiple matches — target selection/reconfirmation needed (not executed)' : '후보가 여러 건입니다 — 대상 선택/재확인 필요 (실행하지 않았습니다)'}</div>
                         <div class="mt-1 font-bold">${leoChatEsc(c.message || '')}</div>
                         ${candHtml}
+                    </div>`;
+            } else if (st === 'duplicate') {
+                statusHtml = `<div class="mt-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/70 px-3 py-2.5 text-[13px] text-amber-800 dark:text-amber-100">
+                        <div class="font-extrabold">🚫 ${en ? 'Already registered — nothing new was created' : '이미 등록됨 — 중복 생성하지 않았습니다'}</div>
+                        <div class="mt-1 font-bold">${leoChatEsc(c.message || '')}</div>
                     </div>`;
             } else {
                 statusHtml = `<div class="mt-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800/70 px-3 py-2.5 text-[13px] text-rose-700 dark:text-rose-200">
@@ -7330,6 +7605,7 @@
                 else if (card.status === 'ambiguous') actionSpeech = leoT('후보가 여러 건이라 바로 실행하지 않고 확인 카드에 후보를 띄웠습니다. 대상을 더 정확히 말씀해 주세요.', 'There is more than one match, so I listed the candidates in the card instead of executing. Please be more specific.');
                 else if (card.status === 'not_found') actionSpeech = leoT('실제 DB에서 대상을 찾지 못해 실행하지 않았습니다.', 'I could not find that target in the live DB, so nothing was executed.');
                 else if (card.status === 'invalid' || card.status === 'failed') actionSpeech = leoT('확인 카드에 표시한 문제 때문에 실행하지 않았습니다.', 'Nothing was executed because of the issue shown in the card.');
+                else if (card.status === 'duplicate') actionSpeech = leoT('이미 등록된 학생이라 중복으로 만들지 않고 확인 카드에 표시했습니다.', 'That student is already registered, so nothing new was created and I marked it on the card.');
             } else if (action) {
                 const result = executeLeoAction(action);
                 if (result && result.ok) {
